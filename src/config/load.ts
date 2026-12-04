@@ -183,6 +183,7 @@ function normalized(file: string, raw: Raw): Config {
     names: strs(names.reserved),
     forbid: (Array.isArray(raw.forbid) ? raw.forbid : []).map((each: Raw): Forbid => ({
       path: String(each.path),
+      matches: str(each.matches),
       why: String(each.why),
     })),
     custody: entries(raw.custody).map(([name, each]): Custody => ({

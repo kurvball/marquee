@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node "$(git rev-parse --show-toplevel)/scripts/private-names.ts" --stdin < "$1"
+exec node "$(git rev-parse --show-toplevel)/src/cli.ts" names --stdin < "$1"

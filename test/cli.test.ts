@@ -196,9 +196,7 @@ describe('marquee plan', () => {
       " 1. Publish v1.2.0's tarball to npm under the dist-tag latest\n    npm publish acme-lib-1.2.0.tgz --tag latest --access public\n    NPM_PUBLISH is on.",
     );
     expect(said.out).toContain('Skipped: the DOCS_PAGES switch is off.');
-    expect(said.out).toContain(
-      'POST repos/acme/lib/deployments (environment production, ref v1.2.0, task marquee:promote)',
-    );
+    expect(said.out).toContain('record.json: a Deployment of v1.2.0 to production, then its status: success');
     expect(said.out.endsWith('Nothing was done. Run again with --yes to do it.\n')).toBe(true);
     const json = valid(
       'plan',
@@ -337,7 +335,7 @@ describe('the schemas', () => {
     >;
     expect(schema.$id).toBe(`https://marquee.kurvball.ca/schema/v1/${name}.schema.json`);
     expect(schema.description).toBeTruthy();
-    expect(schema['x-added-in']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(schema['x-added-in']).toMatch(/^(\d+\.\d+\.\d+|unreleased)$/);
     expect(() => validatorFor(name)).not.toThrow();
   });
 

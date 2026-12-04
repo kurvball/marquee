@@ -23,7 +23,7 @@ page.
 ## Plan first
 
 Every command builds a plan: a numbered list of steps, each with the exact command it runs or the API call it makes.
-It prints the plan and acts only when you add `--yes`, and then it runs those same steps, in that order. In 0.1.0,
-`status` and `plan` only read; the commands that act arrive from 0.2.0. Gates that
+It prints the plan and acts only when you add `--yes`, and then it runs those same steps, in that order. `status`, `plan`
+and `check` only read; `version`, `release` and `docs` act. Gates that
 only read, such as whether you may approve, are checked while planning, so a plan that would be refused says so before
 anything happens.

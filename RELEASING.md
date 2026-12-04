@@ -4,19 +4,21 @@ Marquee releases with [Changesets](https://github.com/changesets/changesets). Ea
 saying what it changes and how much; a release gathers those files into a version and a changelog section. Nobody
 edits the version in `package.json` or `CHANGELOG.md` by hand.
 
-**Until 0.2.0, Marquee releases the way Cast does**, with `scripts/release.ts`, `scripts/changelog.ts` and
-`release.yml` copied from Cast. From 0.2.0 on, Marquee releases itself: its own `release.yml` calls its reusable
-release workflow, which runs `marquee version` and `marquee release` from the source being released, and the copied
-scripts are gone. This file is rewritten then.
+**Marquee releases itself.** Its `release.yml` calls its own reusable workflow, `marquee-release.yml`, with
+`marquee: node src/cli.ts`, so every release runs `marquee version` and `marquee release` from the very source it
+releases. 0.1.0 was the one release made with scripts copied from Cast.
 
 ## What a release is
 
 - **A version** follows [semantic versioning](https://semver.org/spec/v2.0.0.html): `major.minor.patch`.
 - **A tag** `vX.Y.Z` on the commit that holds that version.
-- **A GitHub Release** for the tag, its notes the version's section of `CHANGELOG.md`, with the package's tarball
-  (`kurvball-marquee-X.Y.Z.tgz`, what `pnpm pack` makes) attached. Installing that tarball is how Marquee is installed
-  today.
-- **The docs** on GitHub Pages, at https://marquee.kurvball.ca, built from the release's tag, once Pages is on.
+- **A GitHub Release** for the tag, its notes the version's section of `CHANGELOG.md`, with the release built once at
+  the tag attached: the package's tarball (`kurvball-marquee-X.Y.Z.tgz`, what `pnpm pack` makes), the docs site built
+  for `/` and for `/vX/` (`docs-site.tar.gz`, `docs-site-vX.tar.gz`), `manifest.json` and `SHA256SUMS`. Installing that
+  tarball is how Marquee is installed today.
+- **A Deployment** to the `production` environment, which records the release as what production runs.
+- **The docs** on GitHub Pages, at https://marquee.kurvball.ca, put together from the Releases' docs assets, once
+  Pages is on.
 - **npm**: written, switched off; see [Switches](#switches).
 
 The private docs package, `marquee-docs`, is never versioned or tagged (`ignore` in `.changeset/config.json`).
@@ -60,18 +62,20 @@ schema takes. Before 1.0.0, a minor may still change a shape, and its changeset 
 ## Release from `main`
 
 1. Merging a pull request with a changeset into `main` makes the Release workflow open, or update, the **Version
-   Packages (main)** pull request. It bumps `package.json`, writes the changelog section and dates it, and the
-   workflow starts CI and the name check on it, since a pull request a workflow opens starts no checks by itself.
-2. Merge that pull request with a merge commit once CI is green. The workflow then tags `vX.Y.Z`, creates the GitHub
-   Release with the changelog section and the tarball, and, while the switches are on, publishes to npm and deploys
-   the docs.
+   Packages (main)** pull request with `marquee version --yes`: it bumps `package.json`, writes the changelog section
+   and dates it, and stamps the version wherever the source says "unreleased". The workflow starts `ci.yml` and
+   `gates.yml` on it, since a pull request a workflow opens starts no checks by itself.
+2. Merge that pull request with a merge commit once CI is green. The workflow then runs `marquee release --yes`:
+   the release gates, the tarball and both docs builds, the manifest, the tag, the GitHub Release, npm while its switch
+   is on, and the `production` Deployment. While `DOCS_PAGES` is on, the docs job then puts the site together from the
+   Releases and deploys it.
 
-Each step skips itself when it is already done, so a release that fails halfway is finished by re-running the Release
+Each step is left out when it is already done, so a release that fails halfway is finished by re-running the Release
 workflow on the Version Packages merge commit. To see what a release would do without doing it, from a checkout of the
-merged commit:
+merged commit with `gh` signed in:
 
 ```bash
-node scripts/release.ts --dry-run
+node src/cli.ts release
 ```
 
 ## Switches
@@ -92,4 +96,4 @@ repository is public.
 When the repository goes public: a ruleset protecting `main`, private vulnerability reporting and secret scanning on,
 Pages on with the custom domain `marquee.kurvball.ca` and `DOCS_PAGES` set to `true`, the homepage set, and npm once
 the `@kurvball` scope is ready (`NPM_PUBLISH`, `NPM_TOKEN`, and `"private": true` taken out of `package.json`). Before
-that, `node scripts/private-names.ts --history` checks every commit on every branch.
+that, `node src/cli.ts names --history` checks every commit on every branch.

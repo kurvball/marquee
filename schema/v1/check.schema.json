@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/check.schema.json",
+  "title": "The gates at one moment",
+  "description": "What `marquee check --json` prints: each gate that ran at the moment asked for, whether it passed, and the JSON a command gate printed, as it came.",
+  "x-added-in": "unreleased",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "ok", "at", "base", "gates"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1."
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "True when every gate passed."
+    },
+    "at": {
+      "enum": ["pr", "release", "hotfix", "ring"],
+      "description": "The moment."
+    },
+    "base": {
+      "type": "string",
+      "description": "What the change was compared with."
+    },
+    "gates": {
+      "type": "array",
+      "description": "Each gate, built-ins first, then the ones `gates` lists, in order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gate", "ok", "says"],
+        "properties": {
+          "gate": {
+            "type": "string",
+            "description": "Its name: `names`, `changeset`, `forbid`, or one from `gates`."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether it passed."
+          },
+          "says": {
+            "type": "string",
+            "description": "Why, in plain words."
+          },
+          "command": {
+            "type": "string",
+            "description": "The command it ran, with its placeholders filled."
+          },
+          "exit": {
+            "type": "integer",
+            "description": "The exit code of that command."
+          },
+          "json": {
+            "description": "What a command gate printed, as it came. Marquee reads no field of it but `ok`."
+          }
+        }
+      }
+    }
+  }
+}

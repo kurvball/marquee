@@ -32,6 +32,7 @@ export function repo(files: Record<string, string> = {}): Repo {
     writeFileSync(join(dir, path), text);
   };
   git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, '.git', 'info', 'exclude'), 'record.json.assets/\n.marquee/\n_site/\n');
   const commit = (message: string, more: Record<string, string> = {}): string => {
     for (const [path, text] of Object.entries(more)) write(path, text);
     git('add', '-A');

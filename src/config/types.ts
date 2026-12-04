@@ -115,6 +115,7 @@ export interface Gate {
 
 export interface Forbid {
   readonly path: string;
+  readonly matches: string | null;
   readonly why: string;
 }
 

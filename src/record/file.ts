@@ -1,8 +1,16 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { problemsOf, validatorFor } from '../config/schema.ts';
 import { MarqueeError } from '../errors.ts';
 import { parseJson, printed } from '../json.ts';
-import type { Deployment, DeploymentState, NewDeployment, RecordStore, Release } from './types.ts';
+import type {
+  Deployment,
+  DeploymentState,
+  NewDeployment,
+  NewRelease,
+  RecordStore,
+  Release,
+} from './types.ts';
 
 interface Stored {
   v: 1;
@@ -62,6 +70,52 @@ export class FileRecord implements RecordStore {
 
   latestRelease(): Release | null {
     return this.releases().find((release) => !release.draft && !release.prerelease) ?? null;
+  }
+
+  release(tag: string): Release | null {
+    return this.data.releases.find((release) => release.tag === tag) ?? null;
+  }
+
+  private assets(tag: string): string {
+    return join(`${this.path}.assets`, tag);
+  }
+
+  createRelease(release: NewRelease): Release {
+    if (this.release(release.tag))
+      throw new MarqueeError('failed', `The file record already holds a Release ${release.tag}.`);
+    const folder = this.assets(release.tag);
+    mkdirSync(folder, { recursive: true });
+    for (const file of release.files) copyFileSync(file, join(folder, basename(file)));
+    writeFileSync(join(folder, '.notes.md'), `${release.notes}\n`);
+    const at = this.now().toISOString();
+    const made: Release = {
+      tag: release.tag,
+      draft: release.draft,
+      prerelease: false,
+      createdAt: at,
+      publishedAt: release.draft ? null : at,
+      assets: release.files.map((file) => ({ name: basename(file), size: statSync(file).size })),
+    };
+    this.data.releases.push(made);
+    this.save();
+    return made;
+  }
+
+  asset(tag: string, name: string): string | null {
+    const file = join(this.assets(tag), name);
+    return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  }
+
+  download(tag: string, name: string, folder: string): string | null {
+    const file = join(this.assets(tag), name);
+    if (!existsSync(file)) return null;
+    mkdirSync(folder, { recursive: true });
+    copyFileSync(file, join(folder, name));
+    return join(folder, name);
+  }
+
+  notes(tag: string): string | null {
+    return this.asset(tag, '.notes.md');
   }
 
   deployments(environment: string): readonly Deployment[] {

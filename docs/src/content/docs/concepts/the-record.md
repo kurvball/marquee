@@ -11,8 +11,8 @@ repository can read it:
 - **a GitHub Release** for each tag, with the changelog section as its notes and the release's files attached;
 - **a GitHub Deployment** for each move of a release into a ring, whose environment is the ring.
 
-In 0.1.0, Marquee reads this record. From 0.2.0 it writes it too: it makes the tag, attaches `manifest.json` to the
-Release, and records each Deployment. Marquee reads only Deployments it made itself (the tasks `marquee:promote` and
+`marquee release` writes this record: it makes the tag, attaches the release's files to the GitHub Release with
+`manifest.json` and `SHA256SUMS`, and records a Deployment. Marquee reads only Deployments it made itself (the tasks `marquee:promote` and
 `marquee:rollback`, on a release tag), so a workflow's own `environment:` Deployments never read as a release.
 
 ## Production's tag

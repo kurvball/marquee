@@ -107,3 +107,7 @@ export function packageName(ctx: { readonly config: Config }, dir = '.'): string
   const name = parsed.ok && isObject(parsed.value) ? parsed.value.name : undefined;
   return typeof name === 'string' ? name : 'package';
 }
+
+export function onRecord(ctx: { readonly record: RecordStore }, onGitHub: string, inFile: string): string {
+  return ctx.record instanceof FileRecord ? `${ctx.record.path}: ${inFile}` : onGitHub;
+}

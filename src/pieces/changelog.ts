@@ -1,6 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 const VERSION_HEADING = /^## (\d+\.\d+\.\d+(?:-[\w.]+)?)$/;
 const HEADING = /^## /;
 const DATED = /^_Released \d{4}-\d{2}-\d{2}\._$/;
@@ -66,16 +63,4 @@ export function changelogSection(text: string, version: string): string | null {
     .filter((line) => !DATED.test(line))
     .join('\n')
     .trim();
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const file = fileURLToPath(new URL('../CHANGELOG.md', import.meta.url));
-  const today = new Date().toISOString().slice(0, 10);
-  const tidied = tidyChangelog(readFileSync(file, 'utf8'), today);
-  writeFileSync(file, tidied.text);
-  process.stdout.write(
-    tidied.moved.length > 0
-      ? `CHANGELOG.md: ${tidied.moved.join(', ')} dated ${today}, below the introduction.\n`
-      : 'CHANGELOG.md: nothing new to place.\n',
-  );
 }
