@@ -290,7 +290,7 @@
         },
         {
           "type": "object",
-          "description": "A container image. Its build command prints the image digest as its last line.",
+          "description": "A container image. Its build command builds and pushes it once, then prints `{\"image\": \"<name>\", \"digest\": \"sha256:…\"}` as all of its output or as its last line.",
           "additionalProperties": false,
           "required": ["kind", "build"],
           "properties": {

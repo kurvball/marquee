@@ -291,6 +291,34 @@ custody:
     const yes = run(made, ['promote', 'v1.0.0', 'production', '--yes']);
     expect(yes).toMatchObject({ code: 1, outcome: 'refused' });
     expect(yes.refusals.map((each) => each.gate)).toEqual(['plan-mode']);
+    const record = JSON.parse(readFileSync(join(made.dir, 'record.json'), 'utf8')) as Record<string, unknown>;
+    const promotion = (id: string, ref: string, at: string, state: string) => ({
+      id,
+      environment: 'production',
+      ref,
+      task: 'marquee:promote',
+      payload: { release: ref, line: 'main' },
+      createdAt: at,
+      creator: 'acme-owner',
+      state,
+    });
+    made.write(
+      'record.json',
+      JSON.stringify({
+        ...record,
+        deployments: [
+          promotion('1', 'v0.9.0', '2026-12-01T00:00:00Z', 'inactive'),
+          promotion('2', 'v1.0.0', '2026-12-04T00:00:00Z', 'success'),
+        ],
+      }),
+    );
+    const back = run(made, ['rollback', 'production']);
+    expect(back.steps.map((step) => step.does)).toContain(
+      'Pause stable in the Tauri feed: nobody new updates to 1.0.0, and the fix ships forward',
+    );
+    const backYes = run(made, ['rollback', 'production', '--yes']);
+    expect(backYes).toMatchObject({ code: 1, outcome: 'refused' });
+    expect(backYes.refusals.map((each) => each.gate)).toEqual(['plan-mode']);
   });
 
   it('re-deploys a new input after the ring before moved on, and plans a first migration after an empty record', () => {

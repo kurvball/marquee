@@ -76,7 +76,11 @@ export function versionPlan(ctx: Context): Plan {
     call: `${ctx.config.changelog.file}: the new section below the introduction, with "_Released ${today}._"`,
     act: () => {
       if (!existsSync(changelog)) return `There is no ${ctx.config.changelog.file} to tidy.`;
-      const tidied = tidyChangelog(readFileSync(changelog, 'utf8'), today);
+      const version = formatVersion(versionNow(ctx.config));
+      const text = readFileSync(changelog, 'utf8');
+      if (!text.split('\n').includes(`## ${version}`))
+        return `${ctx.config.changelog.file} has no section for ${version} to date.`;
+      const tidied = tidyChangelog(text, today, version);
       writeFileSync(changelog, tidied.text);
       return tidied.moved.length > 0 ? `Dated ${tidied.moved.join(', ')}.` : 'Nothing new to place.';
     },

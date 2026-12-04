@@ -193,7 +193,7 @@ describe('marquee plan', () => {
     });
     expect(said.code).toBe(0);
     expect(said.out).toContain(
-      " 1. Publish v1.2.0's tarball to npm under the dist-tag latest\n    npm publish acme-lib-1.2.0.tgz --tag latest --access public\n    NPM_PUBLISH is on.",
+      " 1. Publish v1.2.0's tarball to npm under the dist-tag latest\n    npm publish acme-lib-1.2.0.tgz --tag latest --access public\n    Skipped: marquee release publishes it, in a project with no rings.",
     );
     expect(said.out).toContain('Skipped: the DOCS_PAGES switch is off.');
     expect(said.out).toContain('record.json: a Deployment of v1.2.0 to production, then its status: success');

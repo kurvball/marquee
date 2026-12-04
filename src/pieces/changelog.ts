@@ -8,13 +8,22 @@ export interface Tidied {
 }
 
 function isIntro(line: string): boolean {
-  return line.trim() !== '' && !/^\s/.test(line) && !line.startsWith('#') && !line.startsWith('-');
+  return (
+    line.trim() !== '' &&
+    !/^\s/.test(line) &&
+    !line.startsWith('#') &&
+    !line.startsWith('-') &&
+    !DATED.test(line)
+  );
 }
 
 function placed(lines: string[]): string[] {
   const title = lines[0] ?? '# Changelog';
   const rest = lines.slice(1);
-  const intro = rest.findIndex(isIntro);
+  const second = rest.findIndex(
+    (line, i) => HEADING.test(line) && rest.slice(0, i).some((each) => HEADING.test(each)),
+  );
+  const intro = rest.slice(0, second === -1 ? rest.length : second).findIndex(isIntro);
   const later = rest.findIndex((line, i) => i > intro && HEADING.test(line));
   if (intro === -1 || !rest.slice(0, intro).some((line) => VERSION_HEADING.test(line))) return lines;
   const firstOld = later === -1 ? rest.length : later;
@@ -64,14 +73,14 @@ function cleaned(lines: string[]): string[] {
   return out;
 }
 
-export function tidyChangelog(text: string, today: string): Tidied {
+export function tidyChangelog(text: string, today: string, only?: string): Tidied {
   const lines = cleaned(placed(text.replace(/\n+$/, '').split('\n')));
   const moved: string[] = [];
   const out: string[] = [];
   lines.forEach((line, i) => {
     out.push(line);
     const version = VERSION_HEADING.exec(line)?.[1];
-    if (!version) return;
+    if (!version || (only !== undefined && version !== only)) return;
     const next = lines.slice(i + 1).find((later) => later.trim() !== '');
     if (next && DATED.test(next)) return;
     moved.push(version);

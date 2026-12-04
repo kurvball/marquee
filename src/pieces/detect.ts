@@ -156,10 +156,72 @@ function packagesInside(seen: Seen): void {
   }
 }
 
+function rehearseAction(seen: Seen, gates: Record<string, Record<string, unknown>>, taken: boolean): void {
+  const found = seen.workflows.flatMap((workflow) =>
+    workflow.jobs.flatMap((steps) =>
+      steps
+        .filter((step) => usesOf(step, 'kurvball/rehearse'))
+        .map((step) => ({ step, file: workflow.file })),
+    ),
+  )[0];
+  if (found === undefined) return;
+  const input = (name: string, fallback: string): string => {
+    const value = found.step.with[name];
+    return typeof value === 'string' || typeof value === 'boolean' ? String(value) : fallback;
+  };
+  const note =
+    input('comment', 'true') === 'false'
+      ? {}
+      : {
+          note: 'It posts its own comment: set its `comment: false`, so the family report is the one comment.',
+        };
+  const words = [
+    input('scenarios', ''),
+    input('working-directory', '.'),
+    input('announce-from', 'changesets'),
+  ];
+  const installed = atLeast(dependencyVersion(seen.pkg, '@kurvball/rehearse'), REHEARSE_GATE);
+  const plain =
+    !words.some((word) => SHELL.test(word) || /\$\{\{/.test(word)) &&
+    words[1] === '.' &&
+    /^[\w-]*$/.test(words[2]!);
+  if (taken || !plain || !installed) {
+    const why = taken
+      ? (note.note ?? null)
+      : !plain
+        ? 'It reads more than init carries over: write the gate yourself.'
+        : `The gate runs the rehearse in this repository: add @kurvball/rehearse ${REHEARSE_GATE} or later as a dev dependency, then write the gate.`;
+    seen.found.push({
+      what: "Rehearse's PR Action",
+      from: found.file,
+      becomes: null,
+      ...(why === null ? {} : { note: why }),
+    });
+    return;
+  }
+  const from = input('announce-from', 'changesets');
+  const scenarios = words[0]!
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((each) => `'${each.replaceAll("'", '')}'`);
+  gates.rehearse = {
+    at: ['pr'],
+    run: [
+      `${execArgs(seen.repo.manager, 'rehearse', []).join(' ')} compare --base {base}`,
+      ...(input('affected', 'true') === 'true' ? ['--affected'] : []),
+      ...(from === '' ? [] : [`--announce-from ${from}`]),
+      ...scenarios,
+      '--gate',
+    ].join(' '),
+  };
+  seen.found.push({ what: "Rehearse's PR Action", from: found.file, becomes: 'gates.rehearse', ...note });
+}
+
 function rehearseGate(seen: Seen, gates: Record<string, Record<string, unknown>>): void {
   const compare = seen.commands
     .filter((command) => /\brehearse\s+compare\b/.test(command.run))
     .toSorted((a, b) => Number(/--base\b/.test(b.run)) - Number(/--base\b/.test(a.run)))[0];
+  rehearseAction(seen, gates, compare !== undefined);
   if (compare === undefined) return;
   const line = compare.run
     .replace(/[ \t]*\\\r?\n\s*/g, ' ')

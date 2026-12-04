@@ -1,6 +1,8 @@
-import type { NpmUnit, Ring, Target } from '../config/types.ts';
+import type { Ring, Target } from '../config/types.ts';
 import { isObject, parseJson, sha256 } from '../json.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
+import { npmAuthOf, onNpm, privateRefusals, publishSteps, tarballOf } from '../pieces/npm.ts';
+import { workFolder } from '../pieces/units.ts';
 import { desktopSteps } from './promote-desktop.ts';
 import {
   cloudRunOf,
@@ -122,25 +124,47 @@ function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Ref
   return [{ gate: 'after', says: `${tag} isn't running in ${before.name}, which ${ring.name} comes after.` }];
 }
 
-export function tarballOf(ctx: Context, unit: NpmUnit, tag: string): string {
-  const name = packageName(ctx, unit.dir).replace(/^@/, '').replace('/', '-');
-  return `${name}-${formatVersion(versionOfTag(ctx.config.tag, tag) ?? versionNow(ctx.config))}.tgz`;
-}
-
-function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] {
+function unitSteps(ctx: Context, ring: Ring, tag: string, line: string, refusals: Refusal[]): Step[] {
   if (ring !== lastRing(ctx.config)) return [];
   const steps: Step[] = [];
   const main = line === ctx.config.lines.main;
   for (const unit of ctx.config.units) {
     if (unit.kind === 'npm') {
       const distTag = distTagFor(ctx.config, line);
-      const on = ctx.env.NPM_PUBLISH === 'true';
-      steps.push({
-        piece: 'npm',
-        does: `Publish ${tag}'s tarball to npm under the dist-tag ${distTag}`,
-        run: ['npm', 'publish', tarballOf(ctx, unit, tag), '--tag', distTag, '--access', 'public'],
-        ...(on ? { note: 'NPM_PUBLISH is on.' } : { skip: 'the NPM_PUBLISH switch is off' }),
-      });
+      if (ctx.env.NPM_PUBLISH !== 'true' || ctx.config.implicitRing) {
+        steps.push({
+          piece: 'npm',
+          does: `Publish ${tag}'s tarball to npm under the dist-tag ${distTag}`,
+          run: ['npm', 'publish', tarballOf(ctx, unit, tag), '--tag', distTag, '--access', 'public'],
+          skip:
+            ctx.env.NPM_PUBLISH !== 'true'
+              ? 'the NPM_PUBLISH switch is off'
+              : 'marquee release publishes it, in a project with no rings',
+        });
+        continue;
+      }
+      const version = formatVersion(versionOfTag(ctx.config.tag, tag)!);
+      if (onNpm(ctx, packageName(ctx, unit.dir), version)) {
+        steps.push({
+          piece: 'npm',
+          does: `Publish ${tag}'s tarball to npm under the dist-tag ${distTag}`,
+          skip: `npm already holds ${packageName(ctx, unit.dir)}@${version}`,
+        });
+        continue;
+      }
+      const auth = npmAuthOf(ctx);
+      if ('refusal' in auth) refusals.push(auth.refusal);
+      refusals.push(...privateRefusals(ctx, unit));
+      steps.push(
+        ...publishSteps(ctx, {
+          unit,
+          tag,
+          distTag,
+          out: workFolder(ctx, tag),
+          download: true,
+          says: 'says' in auth ? auth.says : null,
+        }),
+      );
     }
     if (unit.kind === 'pages' && main) {
       const on = ctx.env.DOCS_PAGES === 'true';
@@ -148,7 +172,9 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] 
         piece: 'docs',
         does: `Deploy the docs built at ${tag} to GitHub Pages${unit.domain ? ` at ${unit.domain}` : ''}`,
         call: 'the docs workflow: upload-pages-artifact, then deploy-pages',
-        ...(on ? { note: 'DOCS_PAGES is on.' } : { skip: 'the DOCS_PAGES switch is off' }),
+        skip: on
+          ? `marquee-docs.yml deploys them: call it with ref ${tag} after this promotion`
+          : 'the DOCS_PAGES switch is off',
       });
     }
   }
@@ -504,7 +530,7 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
   refusals.push(...desktop.refusals);
   refusals.push(...planModeRefusals(steps, settings.acting ?? false));
   const channels = desktop.channels;
-  steps.push(...unitSteps(ctx, ring, tag, line));
+  steps.push(...unitSteps(ctx, ring, tag, line, refusals));
   const release = ctx.record.release(tag);
   if (last && !ctx.config.implicitRing && release?.draft) {
     const latest = isNewest(ctx, tag);
