@@ -37,6 +37,29 @@ export const COMMON_OPTIONS: readonly OptionSpec[] = [
 
 export const COMMANDS: readonly CommandSpec[] = [
   {
+    name: 'init',
+    synopsis: 'marquee init [--config <file>] [--yes] [--json]',
+    says: 'Writes a first marquee.yaml from what the repository already does: its package.json and the workflows in .github/workflows. It takes over the npm package, GitHub Pages, release lines, Ashlar and Rehearse gates, reserved-name hashes, family tarballs, the formatter after the version, upgrade guides and the files that say which version added something, and names what it leaves for you, such as desktop builds and Cloud Run deploys. It writes nothing when the file exists.',
+    exits:
+      '0 once the file is written or planned, 1 when it is already there, or 2 when the folder is not in a git repository.',
+    since: 'unreleased',
+    options: [
+      {
+        flag: '--config',
+        value: '<file>',
+        says: "Writes this file instead of marquee.yaml at the repository's root.",
+        since: 'unreleased',
+      },
+      {
+        flag: '--yes',
+        says: 'Writes the file. Without it, init shows the file and writes nothing.',
+        since: 'unreleased',
+      },
+      COMMON_OPTIONS[0]!,
+    ],
+    example: 'marquee init --yes',
+  },
+  {
     name: 'status',
     synopsis: 'marquee status [--json] [--config <file>] [--record <github|file:path>]',
     says: 'Says what runs in each ring, which release production runs and where Marquee read it, and the open release lines. It reads, and changes nothing.',

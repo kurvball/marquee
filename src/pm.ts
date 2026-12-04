@@ -5,10 +5,10 @@ import { isObject, parseJson } from './json.ts';
 
 export type Manager = 'pnpm' | 'npm' | 'yarn';
 
-export function managerOf(config: Config): Manager {
-  const text = existsSync(join(config.root, 'package.json'))
-    ? readFileSync(join(config.root, 'package.json'), 'utf8')
-    : '';
+export const managerOf = (config: Config): Manager => managerIn(config.root);
+
+export function managerIn(root: string): Manager {
+  const text = existsSync(join(root, 'package.json')) ? readFileSync(join(root, 'package.json'), 'utf8') : '';
   const parsed = parseJson(text);
   const field = parsed.ok && isObject(parsed.value) ? parsed.value.packageManager : undefined;
   if (typeof field === 'string') {
@@ -16,8 +16,8 @@ export function managerOf(config: Config): Manager {
     if (field.startsWith('yarn@')) return 'yarn';
     if (field.startsWith('npm@')) return 'npm';
   }
-  if (existsSync(join(config.root, 'pnpm-lock.yaml'))) return 'pnpm';
-  if (existsSync(join(config.root, 'yarn.lock'))) return 'yarn';
+  if (existsSync(join(root, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(join(root, 'yarn.lock'))) return 'yarn';
   return 'npm';
 }
 

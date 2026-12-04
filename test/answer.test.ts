@@ -123,10 +123,10 @@ describe('marquee check, composing answers', () => {
     expect(gate).not.toHaveProperty('annotations');
   });
 
-  it('tells an error from a verdict by its exit code, and says why an answer that claims v1 is malformed', () => {
-    const gate = (code: number, answer: object) => {
+  it("tells an error from a verdict by its exit code, says why an answer that claims v1 is malformed, and reads a tool's own JSON as it is", () => {
+    const gate = (code: number, answer: object, extra = '') => {
       const made = project(
-        `node -e "console.log(JSON.stringify(${JSON.stringify(answer).replaceAll('"', '\\"')})); process.exit(${code})"`,
+        `node -e "console.log(JSON.stringify(${JSON.stringify(answer).replaceAll('"', '\\"')})); process.exit(${code})"${extra}`,
       );
       const said = cli(made.dir, ['check', '--json', '--record', 'file:record.json', '--base', 'base']);
       const value = JSON.parse(said.out) as { gates: { ok: boolean; says: string; summary: string }[] };
@@ -150,5 +150,19 @@ describe('marquee check, composing answers', () => {
     expect(malformed.ok).toBe(true);
     expect(malformed.says).toMatch(/^It passed\. Its gate answer doesn't match the contract: `summary` /);
     expect(malformed.summary.length).toBeLessThanOrEqual(200);
+    expect(gate(0, { v: 1, ok: true, base: 'main', scenarios: [] })).toMatchObject({
+      ok: true,
+      says: 'It passed.',
+      summary: 'It passed.',
+    });
+    expect(gate(0, { v: 1, ok: true }).says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
+    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.' }).says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
+    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.', base: 'main' }, ' -- --gate').says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
   });
 });

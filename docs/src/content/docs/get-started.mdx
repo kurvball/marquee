@@ -25,6 +25,14 @@ pnpm add -D ./kurvball-marquee-*.tgz
 
 Run it through your package manager, never as a bare `npx marquee`: npm's unscoped `marquee` is another package.
 
+Write a first `marquee.yaml` from what the repository already does. `marquee init` reads `package.json` and the
+workflows in `.github/workflows`, then shows the file, what each key takes over, and what it leaves for you, such as a
+desktop build or a Cloud Run deploy. It writes the file with `--yes`, and never over one that exists.
+
+<PackageManagerTabs exec="marquee init" />
+
+Then read what runs where:
+
 <PackageManagerTabs exec="marquee status" />
 
 <CardGrid>
