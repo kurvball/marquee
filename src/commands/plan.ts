@@ -1,11 +1,10 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import type { NpmUnit, Ring, Target } from '../config/types.ts';
 import { isObject, parseJson, sha256 } from '../json.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { desktopSteps } from './promote-desktop.ts';
 import {
   cloudRunOf,
+  planModeRefusals,
   databaseSteps,
   environmentSteps,
   imageOf,
@@ -101,6 +100,7 @@ function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Ref
       },
     ];
   }
+  if (here?.ref === tag) return [];
   const hotfix = fromLine ? firstHotfixRing(ctx.config) : null;
   if (hotfix !== null) {
     const at = ctx.config.rings.indexOf(ring);
@@ -246,8 +246,7 @@ const recorded = (names: unknown): readonly string[] | null =>
   Array.isArray(names) && names.length > 0 ? (names as string[]) : null;
 
 function appliedBefore(ctx: Context, live: Deployment | null, tag: string): readonly string[] | null {
-  const ran = live === null ? null : recorded(live.payload.migrations);
-  if (ran !== null) return ran;
+  if (live !== null && Array.isArray(live.payload.migrations)) return live.payload.migrations as string[];
   const mine = versionOfTag(ctx.config.tag, tag)!;
   const before = versionTags(ctx, tag).find((each) => compareVersions(each.version, mine) < 0)?.tag ?? null;
   const manifest = before === null ? null : manifestOfRelease(ctx, before);
@@ -275,13 +274,26 @@ function inputOf(
   live: Deployment | null,
   given: string | null,
 ): { input: Input | null; refusal: Refusal | null } {
-  if (ring.input === null) return { input: null, refusal: null };
+  if (ring.input === null) {
+    return given === null
+      ? { input: null, refusal: null }
+      : {
+          input: null,
+          refusal: {
+            gate: 'input',
+            says: `${ring.name} names no input, so --input-commit has nothing to pick.`,
+          },
+        };
+  }
   const path = ring.input;
   if (given !== null) {
     const ran = ctx.run('git', ['rev-parse', '-q', '--verify', `${given}^{commit}`], { cwd: ctx.git.root });
-    return ran.status === 0
-      ? { input: { path, commit: ran.stdout.trim(), from: 'as given' }, refusal: null }
-      : { input: null, refusal: { gate: 'input', says: `${given} isn't a commit in this clone.` } };
+    if (ran.status !== 0)
+      return { input: null, refusal: { gate: 'input', says: `${given} isn't a commit in this clone.` } };
+    const commit = ran.stdout.trim();
+    return ctx.git.ok(['cat-file', '-e', `${commit}:${path}`])
+      ? { input: { path, commit, from: 'as given' }, refusal: null }
+      : { input: null, refusal: { gate: 'input', says: `${commit.slice(0, 12)} holds no ${path}.` } };
   }
   const ranWith = isObject(live?.payload.input)
     ? (live.payload.input as { commit?: unknown }).commit
@@ -310,14 +322,16 @@ function inputOf(
       };
 }
 
-function environmentNames(ctx: Context, target: Target, live: Deployment | null): string[] {
-  const folder =
-    typeof target.options.environment === 'string' ? join(ctx.config.root, target.options.environment) : null;
-  if (folder === null || !existsSync(folder)) return [];
+function environmentNames(ctx: Context, target: Target, live: Deployment | null, tag: string): string[] {
+  if (typeof target.options.environment !== 'string') return [];
+  const folder = target.options.environment.replace(/\/+$/, '');
+  const ran = ctx.run('git', ['ls-tree', '--name-only', `${tag}:${folder}`], { cwd: ctx.config.root });
+  if (ran.status !== 0) return [];
   const done = new Set(
     Array.isArray(live?.payload.environment) ? (live.payload.environment as string[]) : [],
   );
-  return readdirSync(folder)
+  return ran.stdout
+    .split('\n')
     .filter((name) => name.endsWith('.sql'))
     .sort()
     .map((name) => name.replace(/\.sql$/, ''))
@@ -386,9 +400,13 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
       ? desktopSteps(ctx, ring, manifest, settings.rollout ?? null)
       : { steps: [], refusals: [], says: [], channels: {} };
   says.push(...desktop.says);
+  const database =
+    ring.database === null ? null : ctx.config.targets.find((each) => each.name === ring.database)!;
+  const environmentApplied = database === null ? [] : environmentNames(ctx, database, live, tag);
   if (
     live?.ref === tag &&
     sameInput &&
+    environmentApplied.length === 0 &&
     desktop.steps.length === 0 &&
     refusals.length === 0 &&
     desktop.refusals.length === 0
@@ -432,8 +450,6 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
       return verdict.says;
     },
   }));
-  const database =
-    ring.database === null ? null : ctx.config.targets.find((each) => each.name === ring.database)!;
   const pending =
     manifest === null || applied === null
       ? []
@@ -455,18 +471,22 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
       const image = imageOf((each) => manifestOfRelease(ctx, each), manifest, unit);
       return image === null ? [] : [image];
     });
-    const servers = serverSteps(
-      ring,
-      target,
-      images,
-      revisionSuffix(tag, input.input?.commit ?? null),
-      input.input,
+    const deployed = new Set(
+      ctx.record
+        .deployments(environment)
+        .flatMap((each) => (isObject(each.payload.revisions) ? Object.values(each.payload.revisions) : []))
+        .filter((each): each is string => typeof each === 'string'),
     );
+    const servers = serverSteps(ring, target, images, {
+      tag,
+      suffix: revisionSuffix(tag, input.input?.commit ?? null),
+      input: input.input,
+      deployed,
+    });
     steps.push(...servers.steps);
     refusals.push(...servers.refusals);
     revisions = servers.revisions;
   }
-  const environmentApplied = database === null ? [] : environmentNames(ctx, database, live);
   if (database !== null) {
     steps.push(
       ...databaseSteps(
@@ -480,6 +500,7 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
   }
   steps.push(...desktop.steps);
   refusals.push(...desktop.refusals);
+  refusals.push(...planModeRefusals(steps, settings.acting ?? false));
   const channels = desktop.channels;
   steps.push(...unitSteps(ctx, ring, tag, line));
   const release = ctx.record.release(tag);
@@ -517,7 +538,7 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
           manifest: text === null ? null : sha256(text),
           approver: actorOf(ctx),
           channels,
-          migrations,
+          ...(ctx.config.units.some((unit) => unit.kind === 'migrations') ? { migrations } : {}),
           ...(settings.rollout != null ? { rollout: settings.rollout } : {}),
           ...(Object.keys(revisions).length > 0 ? { revisions } : {}),
           ...(input.input !== null ? { input: { path: input.input.path, commit: input.input.commit } } : {}),

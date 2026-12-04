@@ -5,7 +5,7 @@ import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
-import { rollbackServerSteps } from '../pieces/servers.ts';
+import { planModeRefusals, rollbackServerSteps } from '../pieces/servers.ts';
 import { isObject } from '../json.ts';
 import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
 import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
@@ -23,13 +23,15 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
       'refused',
       `${environment} runs nothing Marquee recorded, so there is nothing to roll back.`,
     );
+  const keyOf = (each: Deployment): string =>
+    `${each.ref} ${isObject(each.payload.input) ? String((each.payload.input as { commit?: unknown }).commit) : ''}`;
   const left = new Set<string>();
   if (current.task === 'marquee:rollback' && typeof current.payload.from === 'string')
     left.add(current.payload.from);
   let previous: Deployment | null = null;
   for (const each of history.slice(history.indexOf(current) + 1)) {
     if (
-      each.ref !== current.ref &&
+      keyOf(each) !== keyOf(current) &&
       !left.has(each.ref) &&
       (each.state === 'success' || each.state === 'inactive')
     ) {
@@ -167,7 +169,14 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
         environment,
         ref: previous.ref,
         task: 'marquee:rollback',
-        payload: { ...previous.payload, release: previous.ref, from: current.ref, approver: actorOf(ctx) },
+        payload: {
+          ...previous.payload,
+          ...('migrations' in current.payload ? { migrations: current.payload.migrations } : {}),
+          ...('environment' in current.payload ? { environment: current.payload.environment } : {}),
+          release: previous.ref,
+          from: current.ref,
+          approver: actorOf(ctx),
+        },
         description: `${previous.ref} back in ${ring.name}, from ${current.ref}`,
         production: ring === lastRing(ctx.config),
       });
@@ -175,5 +184,6 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
       return `Deployment ${made.id}.`;
     },
   });
+  refusals.push(...planModeRefusals(steps, acting));
   return { command: 'rollback', says, facts, refusals, steps };
 }

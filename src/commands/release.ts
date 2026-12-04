@@ -86,7 +86,7 @@ function notesOf(section: string, dependencies: string[], skipped: string[], tol
   return parts.join('\n\n');
 }
 
-export function releasePlan(ctx: Context): Plan {
+export function releasePlan(ctx: Context, acting = false): Plan {
   const name = packageName(ctx);
   const version = formatVersion(versionNow(ctx.config));
   const tag = tagFor(ctx.config.tag, version);
@@ -156,7 +156,7 @@ export function releasePlan(ctx: Context): Plan {
   if (!released) refusals.push(...flowBackRefusals(ctx, 'HEAD', line));
   for (const unit of released ? [] : ctx.config.units) {
     if (unit.kind === 'electron' || unit.kind === 'tauri')
-      refusals.push(...partsRefusals(ctx, unit), ...custodyRefusals(ctx, unit, builtHere(ctx, unit)));
+      refusals.push(...partsRefusals(ctx, unit), ...custodyRefusals(ctx, unit, builtHere(ctx, unit), acting));
   }
   for (const unit of ctx.config.units) {
     if (unit.kind !== 'migrations' || released) continue;

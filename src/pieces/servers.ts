@@ -54,6 +54,7 @@ interface CloudRun {
   readonly candidate: string;
   readonly smoke: string | null;
   readonly jobs: string | null;
+  readonly url: string | null;
 }
 
 export function cloudRunOf(target: Target): CloudRun {
@@ -66,6 +67,7 @@ export function cloudRunOf(target: Target): CloudRun {
     candidate: typeof options.candidate === 'string' ? options.candidate : 'candidate',
     smoke: typeof options.smoke === 'string' ? options.smoke : null,
     jobs: typeof options.jobs === 'string' ? options.jobs : null,
+    url: typeof options.url === 'string' ? options.url.replace(/^https?:\/\//, '').replace(/\/+$/, '') : null,
   };
 }
 
@@ -77,13 +79,41 @@ export interface ServerPlan {
   readonly revisions: Record<string, string>;
 }
 
+export interface Deploying {
+  readonly tag: string;
+  readonly suffix: string;
+  readonly input: { readonly path: string; readonly commit: string } | null;
+  readonly deployed: ReadonlySet<string>;
+}
+
+const PLANNED: ReadonlySet<string> = new Set(['servers', 'database']);
+
+export function planModeRefusals(steps: readonly Step[], acting: boolean): Refusal[] {
+  if (!acting) return [];
+  const pieces = [
+    ...new Set(
+      steps
+        .filter((step) => PLANNED.has(step.piece) || step.note?.includes(PLAN_MODE))
+        .map((step) => step.piece),
+    ),
+  ];
+  return pieces.length === 0
+    ? []
+    : [
+        {
+          gate: 'plan-mode',
+          says: `This plan moves ${pieces.join(' and ')}, which Marquee only plans in this version: run it without --yes to read the plan, and carry it out by hand.`,
+        },
+      ];
+}
+
 export function serverSteps(
   ring: Ring,
   target: Target,
   images: readonly Image[],
-  suffix: string,
-  input: { readonly path: string; readonly commit: string } | null,
+  deploying: Deploying,
 ): ServerPlan {
+  const { tag, suffix, input, deployed } = deploying;
   const run = cloudRunOf(target);
   const units = Object.keys(run.services);
   const refusals: Refusal[] = units
@@ -92,6 +122,14 @@ export function serverSteps(
       gate: 'release',
       says: `The manifest holds no image for ${unit}, which ${target.name} runs.`,
     }));
+  for (const unit of units) {
+    const name = `${run.services[unit]}-${suffix}`;
+    if (name.length > 63 || !/^[a-z]/.test(name))
+      refusals.push({
+        gate: 'servers',
+        says: `${name} isn't a revision name Cloud Run takes: it starts with a letter and holds at most 63 characters.`,
+      });
+  }
   const ordered = [
     ...units.filter((unit) => unit === run.worker),
     ...units.filter((unit) => unit !== run.worker),
@@ -99,7 +137,7 @@ export function serverSteps(
   const revisions = Object.fromEntries(
     ordered.map((unit) => [run.services[unit]!, `${run.services[unit]}-${suffix}`]),
   );
-  const settings = input ? `, with ${input.path} at ${input.commit.slice(0, 12)}` : '';
+  const named = input ? `, named after ${input.path} at ${input.commit.slice(0, 7)}` : '';
   const steps: Step[] = [
     {
       piece: 'servers',
@@ -115,18 +153,35 @@ export function serverSteps(
     ...ordered.filter((each) => each === run.worker),
   ]) {
     const service = run.services[unit]!;
+    const revision = `${service}-${suffix}`;
     const image = images.find((each) => each.unit === unit);
     const candidate = unit === run.worker ? '' : ` --tag=${run.candidate}`;
+    if (deployed.has(revision)) {
+      steps.push({
+        piece: 'servers',
+        does: `Keep ${revision}, which an earlier promotion deployed${candidate ? `, and tag it ${run.candidate}` : ''}`,
+        call: candidate
+          ? `gcloud run services update-traffic ${service} --update-tags=${run.candidate}=${revision} ${where(run)}`
+          : revision,
+        act: planOnly('Cloud Run'),
+      });
+      continue;
+    }
     steps.push({
       piece: 'servers',
-      does: `Deploy ${service} from ${unit}'s image${image && image.from !== suffix ? ` (built at ${image.from})` : ''} as a revision with no traffic${candidate ? `, tagged ${run.candidate}` : ''}${settings}`,
+      does: `Deploy ${service} from ${unit}'s image${image && image.from !== tag ? ` (built at ${image.from})` : ''} as a revision with no traffic${candidate ? `, tagged ${run.candidate}` : ''}${named}`,
       call: `gcloud run deploy ${service} --image=${image?.ref ?? '<image>'} --no-traffic --revision-suffix=${suffix}${candidate} ${where(run)}`,
+      ...(input
+        ? {
+            note: `Its settings are the project's own deploy flags, from ${input.path} at ${input.commit.slice(0, 12)}; Marquee names the revision after that commit.`,
+          }
+        : {}),
       act: planOnly('Cloud Run'),
     });
   }
   const front = ordered.find((unit) => unit !== run.worker);
   if (run.smoke !== null && front !== undefined) {
-    const url = `https://${run.candidate}---${run.services[front]}.run.app/`;
+    const url = `https://${run.candidate}---${run.url ?? `<${run.services[front]}'s run.app host>`}/`;
     steps.push({
       piece: 'servers',
       does: `Smoke the candidate at ${url}`,
@@ -174,29 +229,27 @@ export function rollbackServerSteps(
     ...units.filter((unit) => unit === run.worker),
     ...units.filter((unit) => unit !== run.worker),
   ];
-  if (revisions === null) {
+  const missing = ordered
+    .map((unit) => run.services[unit]!)
+    .filter((service) => revisions === null || revisions[service] === undefined);
+  if (missing.length > 0) {
     return {
       steps: [],
-      refusals: [
-        {
-          gate: 'servers',
-          says: `${back}'s Deployment in ${ring.name} recorded no revisions to move traffic back to.`,
-        },
-      ],
+      refusals: missing.map((service) => ({
+        gate: 'servers',
+        says: `${back}'s Deployment in ${ring.name} recorded no revision of ${service}, so its traffic has nowhere to go back to.`,
+      })),
     };
   }
-  const steps: Step[] = ordered.flatMap((unit) => {
+  const steps: Step[] = ordered.map((unit) => {
     const service = run.services[unit]!;
-    const revision = revisions[service];
-    if (revision === undefined) return [];
-    return [
-      {
-        piece: 'servers',
-        does: `Move all of ${service}'s traffic back to ${revision}, ${back}'s revision${unit === run.worker ? ', the worker first' : ''}`,
-        call: `gcloud run services update-traffic ${service} --to-revisions=${revision}=100 ${where(run)}`,
-        act: planOnly('Cloud Run'),
-      },
-    ];
+    const revision = revisions![service]!;
+    return {
+      piece: 'servers',
+      does: `Move all of ${service}'s traffic back to ${revision}, ${back}'s revision${unit === run.worker ? ', the worker first' : ''}`,
+      call: `gcloud run services update-traffic ${service} --to-revisions=${revision}=100 ${where(run)}`,
+      act: planOnly('Cloud Run'),
+    };
   });
   return { steps, refusals: [] };
 }

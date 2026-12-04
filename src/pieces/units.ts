@@ -259,7 +259,7 @@ function imageSteps(ctx: Context, unit: ImageUnit, work: Work): Step[] {
       act: () => {
         const ran = runCommand(ctx, command);
         if (ran.status !== 0) throw new Error(`${command} failed: ${tailOf(ran)}`);
-        const parsed = parseJson(ran.stdout);
+        const parsed = parseJson(ran.stdout.trim().split('\n').at(-1) ?? '');
         const value = parsed.ok && isObject(parsed.value) ? parsed.value : {};
         const name = typeof value.image === 'string' ? value.image : '';
         const digest = typeof value.digest === 'string' ? value.digest : '';

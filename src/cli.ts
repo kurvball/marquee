@@ -35,7 +35,7 @@ export interface Io {
 const COMMON_VALUED = ['config', 'record'];
 const COMMON_FLAGS = ['json'];
 const VALUED: Readonly<Record<string, readonly string[]>> = {
-  plan: ['release'],
+  plan: ['release', 'input-commit'],
   check: ['at', 'base', 'only'],
   docs: ['out'],
   hotfix: ['pr', 'commit'],
@@ -135,7 +135,13 @@ function dispatch(argv: readonly string[], io: Io): number {
     const [ring, ...extra] = args.positional;
     if (ring === undefined || extra.length > 0)
       throw new MarqueeError('usage', 'marquee plan takes one ring: marquee plan <ring> [--release <tag>].');
-    return carry(promotionPlan(ctx(), ring, args.values.get('release')), false);
+    return carry(
+      promotionPlan(ctx(), ring, {
+        release: args.values.get('release'),
+        inputCommit: args.values.get('input-commit') ?? null,
+      }),
+      false,
+    );
   }
   if (args.positional.length > 0 && !['promote', 'rollback', 'build'].includes(command)) {
     throw new MarqueeError('usage', `marquee ${command} takes no arguments.`);
@@ -154,7 +160,7 @@ function dispatch(argv: readonly string[], io: Io): number {
     return checkOk(checked) ? 0 : 1;
   }
   if (command === 'version') return carry(versionPlan(ctx()), true);
-  if (command === 'release') return carry(releasePlan(ctx()), true);
+  if (command === 'release') return carry(releasePlan(ctx(), args.flags.has('yes')), true);
   if (command === 'docs') return carry(docsPlan(ctx(), args.values.get('out') ?? '_site'), true);
   if (command === 'promote') {
     const [release, ring, ...extra] = args.positional;

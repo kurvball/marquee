@@ -32,7 +32,8 @@ rings:
     input: infra/prod.json
 `;
 
-const IMAGE = `import { createHash } from 'node:crypto';
+const IMAGE = `console.log('Pushing the image…');
+import { createHash } from 'node:crypto';
 const [unit, version] = process.argv.slice(2);
 const digest = createHash('sha256').update(unit + version).digest('hex');
 console.log(JSON.stringify({ image: 'europe-docker.pkg.dev/acme/app/' + unit, digest: 'sha256:' + digest }));
@@ -132,7 +133,7 @@ describe('servers and databases, in plan mode', () => {
       'Read the revisions each service serves now, so staging can be rolled back to them',
       "Deploy acme-api from api's image (built at v1.0.0) as a revision with no traffic, tagged candidate",
       "Deploy acme-worker from worker's image (built at v1.0.0) as a revision with no traffic",
-      'Smoke the candidate at https://candidate---acme-api.run.app/',
+      "Smoke the candidate at https://candidate---<acme-api's run.app host>/",
       'Check the jobs before traffic moves',
       'Take the candidate tag off acme-api',
       "Move all of acme-worker's traffic to acme-worker-v1-1-0, the worker first",
@@ -145,8 +146,13 @@ describe('servers and databases, in plan mode', () => {
       /^gcloud run deploy acme-api --image=europe-docker\.pkg\.dev\/acme\/app\/api@sha256:[0-9a-f]{64} --no-traffic --revision-suffix=v1-1-0 --tag=candidate --project=acme-staging --region=europe-west1$/,
     );
     const yes = run(a, ['promote', 'v1.1.0', 'staging', '--yes']);
-    expect(yes).toMatchObject({ code: 1, outcome: 'failed' });
-    expect(yes.error).toContain('The postgres target is plan mode in this version: --yes refuses it.');
+    expect(yes).toMatchObject({ code: 1, outcome: 'refused' });
+    expect(yes.refusals).toEqual([
+      {
+        gate: 'plan-mode',
+        says: 'This plan moves database and servers, which Marquee only plans in this version: run it without --yes to read the plan, and carry it out by hand.',
+      },
+    ]);
   });
 
   it("deploys production with main's newest input, and a line's release with the input production runs with", () => {
@@ -283,6 +289,69 @@ custody:
       'gs://acme-updates/prod/stable/latest.json: platforms.windows-x86_64 → 1.0.0, signed with the updater key',
     ]);
     const yes = run(made, ['promote', 'v1.0.0', 'production', '--yes']);
-    expect(yes.error).toContain('The Tauri feed is plan mode in this version: --yes refuses it.');
+    expect(yes).toMatchObject({ code: 1, outcome: 'refused' });
+    expect(yes.refusals.map((each) => each.gate)).toEqual(['plan-mode']);
+  });
+
+  it('re-deploys a new input after the ring before moved on, and plans a first migration after an empty record', () => {
+    const a = app();
+    run(a, ['release', '--yes']);
+    deployed(a, 'staging', 'v0.9.0', { migrations: [] });
+    expect(steps(run(a, ['promote', 'v1.0.0', 'staging']))).toContain(
+      "Apply 1 expanding migration to staging's database, before its servers move",
+    );
+    const input = a.git('log', '-1', '--format=%H', '--', 'infra/prod.json');
+    deployed(a, 'production', 'v1.0.0', {
+      migrations: ['0001_init'],
+      input: { path: 'infra/prod.json', commit: input },
+      revisions: { 'acme-worker': 'acme-worker-v1-0-0', 'acme-api': 'acme-api-v1-0-0' },
+      environment: ['0001_grants'],
+    });
+    bump(a, '1.1.0', { 'api/index.ts': 'api 2\n' });
+    run(a, ['release', '--yes']);
+    deployed(a, 'staging', 'v1.1.0', { migrations: ['0001_init'] });
+    a.commit('A new pin', { 'infra/prod.json': '{ "replicas": 3 }\n' });
+    const again = run(a, ['promote', 'v1.0.0', 'production']);
+    expect(again.refusals).toEqual([]);
+    expect(again.steps.find((step) => step.does.startsWith('Deploy acme-api'))!.call).toContain(
+      `--revision-suffix=v1-0-0-${a.git('rev-parse', 'HEAD').slice(0, 7)}`,
+    );
+    expect(
+      run(a, ['promote', 'v1.0.0', 'production', '--input-commit', input]).steps.map((step) => step.does),
+    ).toEqual([]);
+    expect(run(a, ['promote', 'v1.0.0', 'staging', '--input-commit', input]).refusals).toContainEqual({
+      gate: 'input',
+      says: 'staging names no input, so --input-commit has nothing to pick.',
+    });
+    const empty = a.git('commit-tree', '4b825dc642cb6eb9a060e54bf8d69288fbee4904', '-m', 'Nothing');
+    expect(run(a, ['promote', 'v1.0.0', 'production', '--input-commit', empty]).refusals).toContainEqual({
+      gate: 'input',
+      says: `${empty.slice(0, 12)} holds no infra/prod.json.`,
+    });
+  });
+
+  it('refuses a rollback with a service it recorded no revision of, and a revision name Cloud Run would refuse', () => {
+    const a = app();
+    run(a, ['release', '--yes']);
+    bump(a, '1.1.0', { 'api/index.ts': 'api 2\n' });
+    run(a, ['release', '--yes']);
+    deployed(a, 'production', 'v1.0.0', {
+      migrations: ['0001_init'],
+      revisions: { 'acme-worker': 'acme-worker-v1-0-0' },
+    });
+    deployed(a, 'production', 'v1.1.0', { migrations: ['0001_init'], revisions: {} });
+    expect(run(a, ['rollback', 'production']).refusals).toEqual([
+      {
+        gate: 'servers',
+        says: "v1.0.0's Deployment in production recorded no revision of acme-api, so its traffic has nowhere to go back to.",
+      },
+    ]);
+    a.commit('A long name', {
+      'marquee.yaml': CONFIG.replace('acme-api, worker', `${'a'.repeat(60)}, worker`),
+    });
+    expect(run(a, ['promote', 'v1.1.0', 'staging']).refusals).toContainEqual({
+      gate: 'servers',
+      says: `${'a'.repeat(60)}-v1-1-0 isn't a revision name Cloud Run takes: it starts with a letter and holds at most 63 characters.`,
+    });
   });
 });

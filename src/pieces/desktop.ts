@@ -40,7 +40,12 @@ export function missingSecrets(ctx: Context, signing: Signing, target: string): 
   return needsFor(signing, target).filter((name) => !(secrets[name] || ctx.env[name]));
 }
 
-export function custodyRefusals(ctx: Context, unit: DesktopUnit, targets: readonly string[]): Refusal[] {
+export function custodyRefusals(
+  ctx: Context,
+  unit: DesktopUnit,
+  targets: readonly string[],
+  acting = false,
+): Refusal[] {
   const signing = unit.sign;
   if (signing === null) return [];
   const refusals: Refusal[] = [];
@@ -56,7 +61,16 @@ export function custodyRefusals(ctx: Context, unit: DesktopUnit, targets: readon
       says: `Signing ${unit.name} takes its secrets from the \`${custody.environment}\` environment, and this job runs in ${here ? `\`${here}\`` : 'none'}: give the job \`environment: ${custody.environment}\` and MARQUEE_ENVIRONMENT.`,
     });
   }
-  if (custody?.adapter === 'secret-manager') return refusals;
+  if (custody?.adapter === 'secret-manager') {
+    return acting && targets.length > 0
+      ? [
+          {
+            gate: 'plan-mode',
+            says: `Signing ${unit.name} reads its keys from Secret Manager, which Marquee only plans in this version: run it without --yes to read the plan.`,
+          },
+        ]
+      : refusals;
+  }
   for (const target of targets) {
     const missing = missingSecrets(ctx, signing, target);
     if (missing.length > 0) {
