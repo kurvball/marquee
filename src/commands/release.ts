@@ -167,7 +167,8 @@ export function releasePlan(ctx: Context): Plan {
   }
   for (const unit of ctx.config.units) {
     if (unit.kind !== 'migrations' || released) continue;
-    const had = new Set((before.migrations ?? []).map((each) => each.name));
+    if (before.migrations === null || before.migrations.length === 0) continue;
+    const had = new Set(before.migrations.map((each) => each.name));
     for (const migration of migrationsOf(ctx, unit).filter(
       (each) => !had.has(each.name) && each.kind === 'unknown',
     )) {

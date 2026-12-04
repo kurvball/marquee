@@ -44,7 +44,7 @@ on:
         type: string
         default: ''
       after:
-        description: A command the seal job runs after the release, from the working directory, such as a proof's promotion.
+        description: A command the seal job runs after the release, from the working directory, for a proof only. It runs outside the feed's concurrency group and gets no GitHub token, so a real promotion belongs in marquee-promote.yml.
         type: string
         default: ''
 

@@ -53,8 +53,9 @@ rings:
 - **No channel falls behind a later ring's.** An app on `beta` should never be offered something older than `latest`:
   a promotion that would leave `beta` below `latest` is refused, and one that moves `latest` past `beta` raises
   `beta` with it, in the same plan.
-- **A line's release never replaces a newer one.** A fix from `release/1.0` passes over a ring that already runs
-  `1.1.0`, and goes on to the rings that still run its line.
+- **A ring never goes back by promotion.** A release older than what a ring runs is refused there: going back is a
+  rollback. A fix from `release/1.0` passes over a ring that already runs `1.1.0`, and goes on to the rings that still
+  run its line.
 
 ## Staged rollout and pause
 
@@ -65,7 +66,7 @@ differs, running it again finishes it, so a retried workflow repairs a feed it d
 
 A rollback can't take a desktop app back: installed copies stay on what they have. So `marquee rollback stable`
 **pauses** each channel that offers the release (`stagingPercentage: 0`), so nobody new updates to it, and the fix
-ships forward as the next release.
+ships forward as the next release. Promoting that release again resumes the channel, and the plan says so.
 
 ## The range the servers accept
 

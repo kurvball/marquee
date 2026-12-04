@@ -3,6 +3,7 @@ import type { DesktopUnit } from '../config/types.ts';
 import { type Context, distTagFor, onRecord, packageName, runCommand } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
+import type { Deployment } from '../record/types.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
 import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
 import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
@@ -25,18 +26,22 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
       'refused',
       `${environment} runs nothing Marquee recorded, so there is nothing to roll back.`,
     );
-  const leftBehind = new Set(
-    history
-      .filter((each) => each.task === 'marquee:rollback' && typeof each.payload.from === 'string')
-      .map((each) => each.payload.from as string),
-  );
-  const previous =
-    history.find(
-      (each) =>
-        each.ref !== current.ref &&
-        !leftBehind.has(each.ref) &&
-        (each.state === 'success' || each.state === 'inactive'),
-    ) ?? null;
+  const left = new Set<string>();
+  if (current.task === 'marquee:rollback' && typeof current.payload.from === 'string')
+    left.add(current.payload.from);
+  let previous: Deployment | null = null;
+  for (const each of history.slice(history.indexOf(current) + 1)) {
+    if (
+      each.ref !== current.ref &&
+      !left.has(each.ref) &&
+      (each.state === 'success' || each.state === 'inactive')
+    ) {
+      previous = each;
+      break;
+    }
+    if (each.task === 'marquee:rollback' && typeof each.payload.from === 'string')
+      left.add(each.payload.from);
+  }
   const says = [
     `Marquee reads ${ctx.record.where}.`,
     `${environment} runs ${current.ref} (Deployment ${current.id}).`,
@@ -104,7 +109,6 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
           });
         }
         if (version === null || version !== bad) continue;
-        if (version === null) continue;
         steps.push({
           piece: 'desktop',
           does: `Pause ${channel} on ${target}: nobody new updates to ${version}; installed copies stay, and the fix ships forward`,

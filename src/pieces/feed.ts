@@ -40,6 +40,7 @@ export interface FeedMove {
   readonly from: string | null;
   readonly to: string;
   readonly percent: number | null;
+  readonly paused: boolean;
 }
 
 export interface FeedPlan {
@@ -48,7 +49,12 @@ export interface FeedPlan {
   readonly behind: readonly string[];
 }
 
-const compared = (a: string, b: string): number => compareVersions(parseVersion(a)!, parseVersion(b)!);
+function compared(a: string, b: string): number {
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+  if (left === null || right === null) return left === right ? 0 : left === null ? -1 : 1;
+  return compareVersions(left, right);
+}
 
 export function movesFor(
   feed: string,
@@ -82,12 +88,19 @@ export function movesFor(
         continue;
       }
       if (file !== null && file.version === version && (file.stagingPercentage ?? null) === rollout) continue;
-      moves.push({ channel, target, from: file?.version ?? null, to: version, percent: rollout });
+      moves.push({
+        channel,
+        target,
+        from: file?.version ?? null,
+        to: version,
+        percent: rollout,
+        paused: file?.version === version && file.stagingPercentage === 0,
+      });
     }
     for (const channel of channels.earlier) {
       const now = offered(feed, channel, target);
       if (now === null || compared(now, version) < 0)
-        moves.push({ channel, target, from: now, to: version, percent: null });
+        moves.push({ channel, target, from: now, to: version, percent: null, paused: false });
     }
   }
   return { moves, kept, behind };

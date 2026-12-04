@@ -30,7 +30,6 @@ const EXPAND: readonly RegExp[] = [
   /^create (table|sequence|type|schema|view|materialized view|function|procedure|extension|role)\b/,
   /^alter table \S+ add (column )?(if not exists )?(?!constraint\b|primary\b|unique\b|foreign\b|check\b|exclude\b)\S+ [^;]*$/,
   /^alter table \S+ add constraint .* not valid$/,
-  /^alter table \S+ drop constraint\b/,
   /^alter table \S+ alter (column )?\S+ drop not null$/,
   /^alter table \S+ alter (column )?\S+ set default\b/,
   /^alter table \S+ validate constraint\b/,
@@ -73,7 +72,7 @@ export function classify(sql: string): { kind: Kind; why: string } {
     if (name !== null && created.has(name)) continue;
     if (CONTRACT.some((pattern) => pattern.test(statement)))
       return { kind: 'contract', why: `it runs \`${short}\`` };
-    if (made && !/^create or replace\b/.test(statement)) {
+    if (made && !/^create or replace\b/.test(statement) && !/ if not exists /.test(statement)) {
       created.add(nameOf(made[1]!));
       continue;
     }

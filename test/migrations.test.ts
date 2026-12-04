@@ -61,7 +61,10 @@ describe('reading a migration', () => {
     expect(classify('do $$ begin perform 1; end $$;').kind).toBe('unknown');
     expect(classify('-- only a comment\n').kind).toBe('expand');
     expect(classify('alter table a add constraint a_b check (b > 0);').kind).toBe('unknown');
-    expect(classify('alter table a drop constraint a_b;').kind).toBe('expand');
+    expect(classify('alter table a drop constraint a_b;').kind).toBe('unknown');
+    expect(classify('create table if not exists a (b int);\nalter table a drop column b;').kind).toBe(
+      'contract',
+    );
     expect(classify('alter table a alter column b drop not null;').kind).toBe('expand');
     expect(classify('set local role owner;\nreset role;').kind).toBe('expand');
     expect(
@@ -96,6 +99,17 @@ describe('the migrations gate', () => {
       'migrations/0002_b.sql': '-- marquee: expand\nalter table a add column b int not null;\n',
     });
     expect(run(r, ['release', '--yes'])).toMatchObject({ code: 0, outcome: 'done' });
+  });
+
+  it('takes the migrations already there as the baseline when a project adds the unit', () => {
+    const r = project('  notes: { kind: files, out: notes }', {
+      'notes/a.txt': 'a\n',
+      'migrations/0001_init.sql': 'create table a (id int, b int);\n',
+      'migrations/0002_legacy.sql': 'do $$ begin perform 1; end $$;\n',
+    });
+    expect(run(r, ['release', '--yes'])).toMatchObject({ code: 0, outcome: 'done' });
+    bump(r, '1.1.0', { 'marquee.yaml': `units:\n${UNIT}\n${RINGS}` });
+    expect(run(r, ['release'])).toMatchObject({ refusals: [] });
   });
 
   it('promotes a contract only past every release older than it needs, and refuses to roll back over it', () => {

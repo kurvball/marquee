@@ -76,11 +76,15 @@ function newerElsewhere(ctx: Context, running: Deployment | null, tag: string, l
 function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Refusal[] {
   const fromLine = line !== ctx.config.lines.main;
   const here = liveIn(ctx, environmentOf(ctx.config, ring, line));
-  if (newerElsewhere(ctx, here, tag, line)) {
+  const running = here === null ? null : versionOfTag(ctx.config.tag, here.ref);
+  const mine = versionOfTag(ctx.config.tag, tag);
+  if (here !== null && running !== null && mine !== null && compareVersions(running, mine) > 0) {
     return [
       {
         gate: 'after',
-        says: `${ring.name} runs ${here!.ref}, newer than ${tag} from ${line}: a line's release never replaces a newer one.`,
+        says: newerElsewhere(ctx, here, tag, line)
+          ? `${ring.name} runs ${here.ref}, newer than ${tag} from ${line}: a line's release never replaces a newer one.`
+          : `${ring.name} runs ${here.ref}, newer than ${tag}: going back is a rollback, with marquee rollback ${ring.name}.`,
       },
     ];
   }
@@ -298,7 +302,7 @@ function desktopSteps(
   }
   const steps: Step[] = planned.moves.map((move) => ({
     piece: 'desktop',
-    does: `Offer ${unit.name} ${move.to} on ${move.channel} for ${move.target}${desktop.channels.includes(move.channel) ? (move.percent === null ? '' : `, to ${move.percent}% of users`) : `, so ${move.channel} offers no less than ${desktop.channels.join(', ')}`}`,
+    does: `${move.paused ? 'Resume' : 'Offer'} ${unit.name} ${move.to} on ${move.channel} for ${move.target}${move.paused ? ', which a rollback paused,' : ''}${desktop.channels.includes(move.channel) ? (move.percent === null ? '' : ` to ${move.percent}% of users`) : `, so ${move.channel} offers no less than ${desktop.channels.join(', ')}`}`,
     call: `${relative(ctx.config.root, feed.path)}/${channelFile(move.channel, move.target)}: ${move.from ?? 'nothing'} → ${move.to}`,
     ...(feed.adapter === 'tauri-feed'
       ? { note: 'The Tauri feed is plan mode in this version: --yes refuses it.' }
@@ -328,18 +332,24 @@ function desktopSteps(
 
 function isNewest(ctx: Context, tag: string): boolean {
   const mine = versionOfTag(ctx.config.tag, tag)!;
-  return ctx.git
-    .tags()
-    .map((each) => versionOfTag(ctx.config.tag, each))
-    .every((other) => other === null || other.pre.length > 0 || compareVersions(other, mine) <= 0);
+  if (mine.pre.length > 0) return false;
+  return ctx.record
+    .releases()
+    .filter((release) => !release.draft && !release.prerelease && release.tag !== tag)
+    .map((release) => versionOfTag(ctx.config.tag, release.tag))
+    .every((other) => other === null || compareVersions(other, mine) <= 0);
 }
 
+const recorded = (names: unknown): readonly string[] | null =>
+  Array.isArray(names) && names.length > 0 ? (names as string[]) : null;
+
 function appliedBefore(ctx: Context, live: Deployment | null, tag: string): readonly string[] | null {
-  if (live !== null && Array.isArray(live.payload.migrations)) return live.payload.migrations as string[];
+  const ran = live === null ? null : recorded(live.payload.migrations);
+  if (ran !== null) return ran;
   const mine = versionOfTag(ctx.config.tag, tag)!;
   const before = versionTags(ctx, tag).find((each) => compareVersions(each.version, mine) < 0)?.tag ?? null;
   const manifest = before === null ? null : manifestOfRelease(ctx, before);
-  return manifest === null ? null : manifest.migrations.map((each) => each.name);
+  return manifest === null ? null : recorded(manifest.migrations.map((each) => each.name));
 }
 
 export interface PromoteOptions {

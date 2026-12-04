@@ -165,6 +165,35 @@ describe('desktop channels on the fixture app', () => {
     expect(twice.out).toContain('No earlier release ran in stable: there is nothing to roll back to.');
   });
 
+  it('goes back to a release a rollback left once it ran again, says when it resumes a paused channel, and keeps rings from going back', () => {
+    const app = fixture();
+    const owner = (args: string[]) => run(app, args, OWNER);
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'beta', '--yes']);
+    owner(['promote', 'v1.0.0', 'stable', '--yes']);
+    bump(app, '1.1.0', 'A feature.');
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'beta', '--yes']);
+    owner(['promote', 'v1.1.0', 'stable', '--yes']);
+    owner(['rollback', 'stable', '--yes']);
+    expect(owner(['promote', 'v1.1.0', 'stable']).steps.map((step) => step.does)).toContain(
+      'Resume app 1.1.0 on latest for linux-x64, which a rollback paused,',
+    );
+    owner(['promote', 'v1.1.0', 'stable', '--yes']);
+    bump(app, '1.2.0', 'Another.');
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.2.0', 'beta', '--yes']);
+    owner(['promote', 'v1.2.0', 'stable', '--yes']);
+    expect(owner(['promote', 'v1.1.0', 'stable']).refusals).toEqual([
+      {
+        gate: 'after',
+        says: 'stable runs v1.2.0, newer than v1.1.0: going back is a rollback, with marquee rollback stable.',
+      },
+    ]);
+    const back = cli(app.dir, ['rollback', 'stable', '--record', 'file:record.json'], OWNER);
+    expect(back.out).toContain('It goes back to v1.1.0, which ran there before.');
+  });
+
   it('refuses two targets that would share a channel file, and a feed file naming an installer that is not there', () => {
     expect(() =>
       configFrom('marquee.yaml', {
@@ -187,7 +216,7 @@ describe('desktop channels on the fixture app', () => {
     expect(() =>
       applyMove(
         join(app.dir, 'feed'),
-        { channel: 'beta', target: 'linux-x64', from: null, to: '1.0.0', percent: null },
+        { channel: 'beta', target: 'linux-x64', from: null, to: '1.0.0', percent: null, paused: false },
         join(app.dir, 'built'),
       ),
     ).toThrow("latest-linux.yml names gone.AppImage, which linux-x64's files don't hold.");
