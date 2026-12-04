@@ -430,6 +430,51 @@ jobs:
     );
   });
 
+  it("takes Rehearse's PR Action as the rehearse gate, and says to leave the comment to the report", () => {
+    const action = (inputs: string, more = ''): string => `on: pull_request
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kurvball/rehearse@v1.8.0
+${inputs}${more}`;
+    const posts = repo({ '.github/workflows/rehearse.yml': action('') });
+    const quiet = repo({
+      '.github/workflows/rehearse.yml': action(
+        "        with:\n          comment: false\n          affected: false\n          scenarios: 'contracts/**'\n",
+      ),
+    });
+    const both = repo({
+      '.github/workflows/rehearse.yml': action('', '      - run: npx rehearse compare --base origin/main\n'),
+    });
+    repos.push(posts, quiet, both);
+    const said = init(posts.dir);
+    expect(said.config.gates).toEqual({
+      rehearse: {
+        at: ['pr'],
+        run: 'npx --no-install rehearse compare --base {base} --affected --announce-from changesets --gate',
+      },
+    });
+    expect(said.json.facts.found[0]).toMatchObject({
+      what: "Rehearse's PR Action",
+      becomes: 'gates.rehearse',
+      note: expect.stringContaining('comment: false'),
+    });
+    const silent = init(quiet.dir);
+    expect(silent.config.gates).toEqual({
+      rehearse: {
+        at: ['pr'],
+        run: "npx --no-install rehearse compare --base {base} --announce-from changesets 'contracts/**' --gate",
+      },
+    });
+    expect(silent.json.facts.found[0]).not.toHaveProperty('note');
+    const twice = init(both.dir);
+    expect(twice.json.facts.found.find((each) => each.what === "Rehearse's PR Action")).toMatchObject({
+      becomes: null,
+    });
+    expect((twice.config.gates as Record<string, unknown>).rehearse).toBeDefined();
+  });
+
   it("reads a job's default working directory, leaves one that reads an expression, and keeps a lone package whose workspace file holds settings", () => {
     const pages = (dirs: string): string => `on: workflow_dispatch
 jobs:

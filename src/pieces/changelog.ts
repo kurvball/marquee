@@ -8,7 +8,13 @@ export interface Tidied {
 }
 
 function isIntro(line: string): boolean {
-  return line.trim() !== '' && !/^\s/.test(line) && !line.startsWith('#') && !line.startsWith('-');
+  return (
+    line.trim() !== '' &&
+    !/^\s/.test(line) &&
+    !line.startsWith('#') &&
+    !line.startsWith('-') &&
+    !DATED.test(line)
+  );
 }
 
 function placed(lines: string[]): string[] {
@@ -64,14 +70,14 @@ function cleaned(lines: string[]): string[] {
   return out;
 }
 
-export function tidyChangelog(text: string, today: string): Tidied {
+export function tidyChangelog(text: string, today: string, only?: string): Tidied {
   const lines = cleaned(placed(text.replace(/\n+$/, '').split('\n')));
   const moved: string[] = [];
   const out: string[] = [];
   lines.forEach((line, i) => {
     out.push(line);
     const version = VERSION_HEADING.exec(line)?.[1];
-    if (!version) return;
+    if (!version || (only !== undefined && version !== only)) return;
     const next = lines.slice(i + 1).find((later) => later.trim() !== '');
     if (next && DATED.test(next)) return;
     moved.push(version);

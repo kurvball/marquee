@@ -76,6 +76,34 @@ describe('the changelog after changeset version', () => {
     expect(tidyChangelog(once, '2026-12-05').text).toBe(once);
   });
 
+  it('leaves a changelog with no introduction in order, and dates only the version it is told', () => {
+    const bare = [
+      '# @acme/lib',
+      '',
+      '## 1.1.1',
+      '',
+      '### Patch Changes',
+      '',
+      '- A fix.',
+      '',
+      '## 1.1.0',
+      '',
+      '_Released 2026-12-01._',
+      '',
+      '### Minor Changes',
+      '',
+      '- A feature.',
+      '',
+      '## 1.0.0',
+      '',
+      '- The first release, never dated.',
+      '',
+    ].join('\n');
+    const tidied = tidyChangelog(bare, '2026-12-04', '1.1.1');
+    expect(tidied.moved).toEqual(['1.1.1']);
+    expect(tidied.text).toBe(bare.replace('## 1.1.1\n', '## 1.1.1\n\n_Released 2026-12-04._\n'));
+  });
+
   it('dates the next release too, which Changesets writes just above the last', () => {
     const first = tidyChangelog(versioned, '2026-12-04').text;
     const next = first.replace(

@@ -16,13 +16,19 @@ export interface Picked {
 }
 
 function identityOf(ctx: Context, sha: string): Record<string, string> {
-  const [an, ae, ad, cn, ce] = ctx.git
-    .out(['log', '-1', '--format=%an%x00%ae%x00%aI%x00%cn%x00%ce', sha])
-    .split('\0') as [string, string, string, string, string];
+  const [an, ae, ad, cn, ce, cd] = ctx.git
+    .out(['log', '-1', '--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI', sha])
+    .split('\0') as [string, string, string, string, string, string];
   const own = ctx.run('git', ['var', 'GIT_COMMITTER_IDENT'], { cwd: ctx.git.root });
   const committer: Record<string, string> =
     own.status === 0 ? {} : { GIT_COMMITTER_NAME: cn, GIT_COMMITTER_EMAIL: ce };
-  return { GIT_AUTHOR_NAME: an, GIT_AUTHOR_EMAIL: ae, GIT_AUTHOR_DATE: ad, ...committer };
+  return {
+    GIT_AUTHOR_NAME: an,
+    GIT_AUTHOR_EMAIL: ae,
+    GIT_AUTHOR_DATE: ad,
+    GIT_COMMITTER_DATE: cd,
+    ...committer,
+  };
 }
 
 export function withTrailer(message: string, source: string): string {

@@ -12,10 +12,10 @@ import { migrationsOf } from '../pieces/migrations.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
-import { artifactOf, filesIn, unitSteps, type Work, workFolder } from '../pieces/units.ts';
+import { filesIn, unitSteps, type Work, workFolder } from '../pieces/units.ts';
 import { environmentOf, lastRing, lineOf, productionOf, versionTags } from '../rings.ts';
-import { compareVersions, formatVersion, parseVersion, tagFor } from '../semver.ts';
-import { tarballOf } from './plan.ts';
+import { compareVersions, formatVersion, tagFor } from '../semver.ts';
+import { npmAuthOf, publishSteps } from '../pieces/npm.ts';
 
 export type TagState = 'none' | 'here' | 'elsewhere';
 
@@ -26,34 +26,11 @@ export function tagState(ctx: Context, tag: string): TagState {
 
 const hasOrigin = (ctx: Context): boolean => ctx.git.ok(['remote', 'get-url', 'origin']);
 
-const TRUSTED_NPM = '11.5.1';
-
-function npmAuthOf(ctx: Context): { says: string } | { refusal: Refusal } {
-  if (ctx.env.NODE_AUTH_TOKEN)
-    return {
-      says: 'With the token in NODE_AUTH_TOKEN. Trusted publishing needs no stored token: see the npm guide.',
-    };
-  if (!ctx.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
-    return {
-      refusal: {
-        gate: 'npm',
-        says: "NPM_PUBLISH is on, and this job has neither npm's trusted publishing (the workflow's `id-token: write`) nor a token in NODE_AUTH_TOKEN.",
-      },
-    };
-  }
-  const said = ctx.run('npm', ['--version']).stdout.trim();
-  const version = parseVersion(said);
-  const recent = version !== null && compareVersions(version, parseVersion(TRUSTED_NPM)!) >= 0;
-  return recent
-    ? {
-        says: "Through npm's trusted publishing, with this workflow's own identity and no stored token. npm adds provenance when the repository is public.",
-      }
-    : {
-        refusal: {
-          gate: 'npm',
-          says: `npm's trusted publishing needs npm ${TRUSTED_NPM} or later, and this job has ${said || 'no npm'}: install a newer one before the release.`,
-        },
-      };
+function onOrigin(ctx: Context, tag: string): boolean {
+  const listed = ctx.run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], {
+    cwd: ctx.config.root,
+  });
+  return listed.status === 0 && listed.stdout.trim() !== '';
 }
 
 function isPrivate(ctx: Context): boolean {
@@ -299,6 +276,8 @@ export function releasePlan(ctx: Context, acting = false): Plan {
         return ctx.git.out(['rev-parse', `${tag}^{commit}`]).slice(0, 12);
       },
     });
+  }
+  if (state === 'none' || (state === 'here' && !released && hasOrigin(ctx) && !onOrigin(ctx, tag))) {
     const push = ['git', 'push', 'origin', `refs/tags/${tag}`];
     steps.push({
       piece: 'record',
@@ -329,38 +308,16 @@ export function releasePlan(ctx: Context, acting = false): Plan {
   }
   if (npm !== undefined && npm.kind === 'npm' && ctx.config.implicitRing && !published) {
     const distTag = distTagFor(ctx.config, line);
-    const packed = tarballOf(ctx, npm, tag);
-    const tarball = join(work.out, packed);
-    if (released) {
-      steps.push({
-        piece: 'npm',
-        does: `Download ${packed} from ${tag}'s Release, and check it against its SHA256SUMS`,
-        call: onRecord(ctx, `gh release download ${tag} --pattern ${packed}`, `${tag}'s ${packed}`),
-        act: () => {
-          const file = ctx.record.download(tag, packed, work.out);
-          const sums = ctx.record.asset(tag, 'SHA256SUMS') ?? '';
-          if (file === null) throw new Error(`${tag}'s Release has no ${packed}.`);
-          const sum = artifactOf(file).sha256;
-          if (!sums.split('\n').includes(`${sum}  ${packed}`)) {
-            throw new Error(`${packed} doesn't match ${tag}'s SHA256SUMS: it isn't what the release built.`);
-          }
-          return sum.slice(0, 12);
-        },
-      });
-    }
-    steps.push({
-      piece: 'npm',
-      does: `Publish ${tag} to npm under the dist-tag ${distTag}`,
-      run: ['npm', 'publish', tarball, '--tag', distTag, '--access', 'public'],
-      ...(npmAuth !== null && 'says' in npmAuth ? { note: npmAuth.says } : {}),
-      act: () => {
-        const ran = ctx.run('npm', ['publish', tarball, '--tag', distTag, '--access', 'public'], {
-          cwd: ctx.config.root,
-        });
-        if (ran.status !== 0) throw new Error(`npm publish failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
-        return undefined;
-      },
-    });
+    steps.push(
+      ...publishSteps(ctx, {
+        unit: npm,
+        tag,
+        distTag,
+        out: work.out,
+        download: Boolean(released),
+        says: npmAuth !== null && 'says' in npmAuth ? npmAuth.says : null,
+      }),
+    );
   } else if (npm !== undefined && ctx.config.implicitRing && ctx.env.NPM_PUBLISH !== 'true') {
     steps.push({ piece: 'npm', does: `Publish ${tag} to npm`, skip: 'the NPM_PUBLISH switch is off' });
   }

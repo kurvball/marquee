@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { tarballOf } from '../commands/plan.ts';
+import { tarballOf } from './npm.ts';
 import type { FilesUnit, ImageUnit, NpmUnit, PagesUnit, StoreUnit, Unit } from '../config/types.ts';
 import { type Context, runCommand, withheld } from '../context.ts';
 import { isObject, parseJson, sha256 } from '../json.ts';
@@ -206,7 +206,7 @@ export function unitSteps(
         act: () => {
           const found = migrationsOf(ctx, unit);
           work.migrations.push(...found);
-          return `${found.length} migrations.`;
+          return `${found.length} ${found.length === 1 ? 'migration' : 'migrations'}.`;
         },
       },
     ];

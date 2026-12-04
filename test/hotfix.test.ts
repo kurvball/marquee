@@ -32,7 +32,15 @@ describe('marquee hotfix', () => {
     const planned = cli(a.dir, ['hotfix', '--pr', '12', '--record', 'file:record.json']);
     expect(planned.out).toContain('Production runs v0.4.2 (Deployment 1), so the line is release/0.4.');
     expect(planned.out).toContain('Cut release/0.4 from v0.4.2');
+    const promised = /cleanly, as ([0-9a-f]{12})\./.exec(planned.out)![1]!;
+    execFileSync('sleep', ['1.1']);
     expect(cli(a.dir, ['hotfix', '--pr', '12', '--record', 'file:record.json', '--yes']).code).toBe(0);
+    expect(
+      execFileSync('git', ['rev-parse', 'marquee/hotfix/release-0.4-12'], {
+        cwd: origin,
+        encoding: 'utf8',
+      }).slice(0, 12),
+    ).toBe(promised);
     const line = execFileSync('git', ['rev-parse', 'release/0.4'], { cwd: origin, encoding: 'utf8' }).trim();
     expect(line).toBe(a.git('rev-parse', 'v0.4.2^{commit}'));
     const head = execFileSync('git', ['log', '-1', '--format=%B', 'marquee/hotfix/release-0.4-12'], {
