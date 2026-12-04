@@ -200,7 +200,7 @@
         },
         "since": {
           "type": "array",
-          "description": "Files and folders where the version step replaces \"unreleased\" with the version it releases: `since: 'unreleased'` in code, `\"x-added-in\": \"unreleased\"` in a schema, and `<Since v=\"unreleased\" />` in a page.",
+          "description": "Files and folders where the version step replaces \"unreleased\" with the version it releases. In a folder: `since: 'unreleased'` in code, `\"x-added-in\": \"unreleased\"` in a schema, `<Since v=\"unreleased\" />` in a page, and an `added: unreleased` line. A JSON file named here gets every `\"unreleased\"` value replaced.",
           "items": {
             "type": "string",
             "minLength": 1

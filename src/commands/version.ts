@@ -86,7 +86,7 @@ export function versionPlan(ctx: Context): Plan {
     steps.push({
       piece: 'versioning',
       does: `Replace "unreleased" with ${formatVersion(after)} in ${stamped.length} ${stamped.length === 1 ? 'file' : 'files'}`,
-      call: stamped.map((file) => file.slice(ctx.config.root.length + 1)).join(', '),
+      call: stamped.map((each) => each.file.slice(ctx.config.root.length + 1)).join(', '),
       act: () => {
         const version = formatVersion(versionNow(ctx.config));
         return `Stamped ${version} in ${stampAll(stamped, version).length} files.`;

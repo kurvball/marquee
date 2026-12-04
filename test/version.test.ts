@@ -96,3 +96,36 @@ describe('marquee version', () => {
     expect(JSON.parse(readFileSync(join(lib.dir, 'package.json'), 'utf8')).version).toBe('1.2.0');
   });
 });
+
+describe('stamping "unreleased"', () => {
+  it('fills in each convention the family uses, and every "unreleased" in a JSON file named directly', async () => {
+    const { stampAll, unreleasedIn } = await import('../src/pieces/stamp.ts');
+    const lib = library('1.0.0');
+    lib.write('src/usage.ts', "const a = { since: 'unreleased' };\n");
+    lib.write('schema/v1/x.schema.json', '{ "x-added-in": "unreleased" }\n');
+    lib.write('docs/page.mdx', '<Since v=\'unreleased\' /> and <Since v="unreleased" />\n');
+    lib.write('docs/reference/cli.md', '---\nadded: unreleased\n---\n');
+    lib.write('docs/since.json', '{ "cli": { "check": "unreleased", "move": "0.1.0" } }\n');
+    const found = unreleasedIn(lib.dir, ['src/usage.ts', 'schema/v1', 'docs', 'docs/since.json']);
+    expect(found.map((each) => [each.file.slice(lib.dir.length + 1), each.whole])).toEqual([
+      ['src/usage.ts', false],
+      ['schema/v1/x.schema.json', false],
+      ['docs/guide.mdx', false],
+      ['docs/page.mdx', false],
+      ['docs/reference/cli.md', false],
+      ['docs/since.json', true],
+    ]);
+    stampAll(found, '1.2.0');
+    expect(readFileSync(join(lib.dir, 'src/usage.ts'), 'utf8')).toBe("const a = { since: '1.2.0' };\n");
+    expect(readFileSync(join(lib.dir, 'schema/v1/x.schema.json'), 'utf8')).toBe(
+      '{ "x-added-in": "1.2.0" }\n',
+    );
+    expect(readFileSync(join(lib.dir, 'docs/page.mdx'), 'utf8')).toBe(
+      "<Since v='1.2.0' /> and <Since v=\"1.2.0\" />\n",
+    );
+    expect(readFileSync(join(lib.dir, 'docs/reference/cli.md'), 'utf8')).toBe('---\nadded: 1.2.0\n---\n');
+    expect(readFileSync(join(lib.dir, 'docs/since.json'), 'utf8')).toBe(
+      '{ "cli": { "check": "1.2.0", "move": "0.1.0" } }\n',
+    );
+  });
+});
