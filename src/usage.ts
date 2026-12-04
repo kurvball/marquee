@@ -70,7 +70,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     synopsis: 'marquee mcp',
     says: "Starts an MCP server on stdio, for agents. Its tools mirror the commands that read: status and plan, each answering with the same JSON as --json and with that command's schema as its output schema. It changes nothing, writes only the protocol on stdout, and stops when its client closes it.",
     exits: '0 when the client closes it, or 2 when it is given arguments.',
-    since: 'unreleased',
+    since: '0.6.0',
     options: [],
     example: 'marquee mcp',
   },
