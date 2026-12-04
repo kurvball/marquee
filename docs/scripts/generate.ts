@@ -356,3 +356,8 @@ page(
   [],
   changelog(),
 );
+mkdirSync(join(ROOT, 'docs', 'public'), { recursive: true });
+writeFileSync(
+  join(ROOT, 'docs', 'public', 'SKILL.md'),
+  readFileSync(join(ROOT, 'skill', 'marquee', 'SKILL.md')),
+);

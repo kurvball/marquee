@@ -41,6 +41,7 @@
   "files": [
     "dist",
     "schema",
+    "skill",
     "CHANGELOG.md"
   ],
   "scripts": {

@@ -1,6 +1,6 @@
 ---
 title: Agent skill
-description: What Marquee offers coding agents that release with it, the whole site as text at llms.txt, and the JSON every command prints.
+description: What Marquee offers coding agents that release with it, its MCP server, its skill, the whole site as text at llms.txt, and the JSON every command prints.
 type: guides
 ---
 
@@ -17,4 +17,30 @@ prints with `--json`.
 - Read `--json`, never the text a person reads: the text may change between versions, and the JSON keeps its shape
   within `schema/v1/`.
 
-A skill Claude Code finds by itself comes with 1.0.0.
+## The MCP server
+
+`marquee mcp` starts an [MCP](https://modelcontextprotocol.io) server on stdio. Its tools mirror the commands that
+read, and change nothing:
+
+| Tool     | Mirrors                 | Arguments                                                       | Answers with                   |
+| -------- | ----------------------- | --------------------------------------------------------------- | ------------------------------ |
+| `status` | `marquee status --json` | `config`, `record`                                              | `schema/v1/status.schema.json` |
+| `plan`   | `marquee plan --json`   | `ring` (required), `release`, `inputCommit`, `config`, `record` | `schema/v1/plan.schema.json`   |
+
+Each answer is the command's JSON, in `structuredContent` and as text. `isError` is true only when the call itself is
+refused, such as a ring that doesn't exist; a plan that a gate refuses is a finding, with `isError` false. Moving a
+release stays a command a person runs.
+
+```json title=".mcp.json"
+{
+  "mcpServers": {
+    "marquee": { "command": "pnpm", "args": ["exec", "marquee", "mcp"] }
+  }
+}
+```
+
+## The skill
+
+`skill/marquee/SKILL.md` ships in the package and is served at [`/SKILL.md`](/SKILL.md). It teaches the loop: read the
+status, read the plan, explain what refuses it, and leave `--yes` to a person, through the MCP tools or the commands
+with `--json`.
