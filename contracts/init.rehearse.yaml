@@ -1,0 +1,14 @@
+name: 'A first marquee.yaml, as marquee init --json plans it'
+describe: 'The file init writes from a package.json and a changesets workflow, and what each key takes over.'
+covers:
+  [
+    'src/commands/init.ts',
+    'src/pieces/detect.ts',
+    'src/pieces/workflows.ts',
+    'schema/v1/plan.schema.json',
+    'contracts/run.mjs',
+  ]
+run: node contracts/run.mjs {{output}} init --config marquee.init.yaml --json > {{output}}/init.json
+output:
+  file: init.json
+  layout: json

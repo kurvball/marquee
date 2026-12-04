@@ -1,0 +1,14 @@
+name: "A release's plan, as marquee release --json prints it"
+describe: 'The release of 2.1.0 after 2.0.0, every step with its exact command. A field that changes here changes for every reader of plan.schema.json.'
+covers:
+  [
+    'src/commands/release.ts',
+    'src/plan.ts',
+    'src/pieces/**',
+    'schema/v1/plan.schema.json',
+    'contracts/run.mjs',
+  ]
+run: node contracts/run.mjs {{output}} release --json > {{output}}/release.json
+output:
+  file: release.json
+  layout: json

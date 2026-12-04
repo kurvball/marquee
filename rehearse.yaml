@@ -1,0 +1,4 @@
+base: main
+prepare: pnpm install --frozen-lockfile --prefer-offline
+scenarios:
+  files: ['contracts/*.rehearse.yaml']

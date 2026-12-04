@@ -1,0 +1,8 @@
+name: "A promotion's plan and its refusal, as marquee plan production --json prints it"
+describe: "Production asked for a release that isn't tagged yet: the refusal names its gate."
+covers:
+  ['src/commands/plan.ts', 'src/plan.ts', 'src/rings.ts', 'schema/v1/plan.schema.json', 'contracts/run.mjs']
+run: node contracts/run.mjs {{output}} plan production --json > {{output}}/plan.json || test $? -eq 1
+output:
+  file: plan.json
+  layout: json

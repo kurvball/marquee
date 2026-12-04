@@ -77,6 +77,24 @@ A change never adds a step that runs without appearing in the plan. The tests co
 Marquee runs its gates as commands and reads their JSON; it never imports Ashlar, Rehearse, Cast or any other tool it
 calls. A gate's JSON is recorded as it came.
 
+What Marquee prints with `--json` is a contract too. The scenarios in `contracts/` run `status`, `release`, `plan`,
+`check` and `init` on a fixed fixture, and Rehearse compares their JSON with the base on every pull request, as the
+`rehearse` gate. A change you meant says so in its changeset, below the summary:
+
+````md title=".changeset/status-lines.md"
+---
+'@kurvball/marquee': minor
+---
+
+`marquee status --json` says when each line was cut, in `lines[].since`.
+
+```announce
+rehearse: contracts/status.rehearse.yaml
+```
+````
+
+`pnpm exec rehearse compare --base origin/main --announce-from changesets 'contracts/**'` shows the comparison here.
+
 ### No private names
 
 Marquee was designed beside private projects, and it is meant to be public. No file, path, commit message, branch
