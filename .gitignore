@@ -1,0 +1,8 @@
+node_modules
+dist/
+*.tgz
+coverage/
+.astro/
+docs/dist/
+.claude/worktrees/
+.marquee/
