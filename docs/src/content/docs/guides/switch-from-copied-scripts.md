@@ -21,8 +21,8 @@ in one place:
 
 `marquee init` reads `package.json` and the workflows, and plans the `marquee.yaml` this table describes: the npm
 package and the Pages site, the `release/*` lines, the hashes in `private-names.ts`, the rule in `no-baseline.ts`, the
-formatter after the version, the upgrade guides' folder, the files that say which version added something, Ashlar and
-Rehearse as gates, and the family's tarballs. It names each step it leaves in place, such as `node scripts/changelog.ts`
+formatter after the version, the upgrade guides' folder, the files that say which version added something, Ashlar,
+Cast and Rehearse as gates, and the family's tarballs. It names each step it leaves in place, such as `node scripts/changelog.ts`
 in the version script, so you read it before you delete it. With `--yes`, it writes the file.
 
 ```sh title="Terminal"

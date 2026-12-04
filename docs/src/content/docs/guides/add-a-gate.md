@@ -99,7 +99,7 @@ the command doesn't fill stays as written: `marquee check` passes `{tag}` as the
 - **Print JSON, always.** A command that prints no JSON fails, even on exit 0, with the last line of its stderr.
 - **A tool with its own `--json`** can be a gate as it is. Marquee counts its JSON by the exit code and a top-level
   `ok`, and says nothing about the contract.
-- **Pass `--gate`** in the command when the tool prints the gate answer with it, as Ashlar and Rehearse do. Marquee
+- **Pass `--gate`** in the command when the tool prints the gate answer with it, as Ashlar, Cast and Rehearse do. Marquee
   then checks the answer against the contract, and says what is wrong with one that breaks it. An answer that gives a
   `summary` is checked too: [the gate answer](/concepts/gates/#the-gate-answer) says when Marquee checks one.
 
