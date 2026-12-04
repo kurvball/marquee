@@ -33,6 +33,7 @@ export function manifestOf(ctx: Context, work: Work, input: ManifestInput): Json
       unit: built.unit,
       kind: built.kind,
       artifacts: built.files.map((file) => ({ ...artifactOf(file) })),
+      ...(built.images ? { images: built.images.map((image) => ({ ...image })) } : {}),
     })),
     kept: work.kept.map((kept) => ({ ...kept })),
     migrations: work.migrations.map((migration) => ({

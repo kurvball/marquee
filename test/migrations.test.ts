@@ -167,3 +167,25 @@ describe('the local store check', () => {
     expect(failed.error).toContain("events doesn't open both ways");
   });
 });
+
+describe('a rollback, in the record', () => {
+  it('keeps the migrations the ring applied: data never goes back, so neither does what it records', () => {
+    const r = project('  db: { kind: migrations, dir: migrations }', {
+      'migrations/0001_init.sql': 'create table a (id int);\n',
+    });
+    run(r, ['release', '--yes']);
+    run(r, ['promote', 'v1.0.0', 'staging', '--yes']);
+    bump(r, '1.1.0', { 'migrations/0002_b.sql': 'alter table a add column b text;\n' });
+    run(r, ['release', '--yes']);
+    run(r, ['promote', 'v1.1.0', 'staging', '--yes']);
+    expect(run(r, ['rollback', 'staging', '--yes'])).toMatchObject({ code: 0, outcome: 'done' });
+    const record = JSON.parse(readFileSync(join(r.dir, 'record.json'), 'utf8')) as {
+      deployments: { ref: string; task: string; payload: { migrations: string[] } }[];
+    };
+    expect(record.deployments.find((each) => each.task === 'marquee:rollback')!.payload).toMatchObject({
+      release: 'v1.0.0',
+      from: 'v1.1.0',
+      migrations: ['0001_init', '0002_b'],
+    });
+  });
+});

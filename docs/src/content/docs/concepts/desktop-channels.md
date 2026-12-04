@@ -25,6 +25,9 @@ promotion copies the installers into the feed and writes the ring's channel file
 the release's own. Marquee's tests run electron-updater's own code against the feed it writes: the update check, the
 download, and the checksum.
 
+A Tauri app's feed is one `latest.json` per channel, keyed by platform (`darwin-aarch64`, `windows-x86_64`); Marquee
+plans it, in a folder or a bucket, and `--yes` refuses it in this version.
+
 A ring names its channels as the updater does:
 
 ```yaml title="marquee.yaml"

@@ -143,6 +143,7 @@ describe('desktop channels on the fixture app', () => {
     const app = fixture();
     run(app, ['release', '--yes']);
     run(app, ['promote', 'v1.0.0', 'beta', '--yes']);
+    expect(run(app, ['promote', 'v1.0.0', 'stable']).refusals).toEqual([]);
     expect(run(app, ['promote', 'v1.0.0', 'stable', '--yes']).refusals).toEqual([
       {
         gate: 'approval',

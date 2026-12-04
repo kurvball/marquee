@@ -5,19 +5,16 @@ import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
+import { planModeRefusals, rollbackServerSteps } from '../pieces/servers.ts';
+import { isObject } from '../json.ts';
 import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
 import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
 import { shown } from '../shell.ts';
-import { actorOf, approvalRefusals, desktopVersionOf, manifestOfRelease, ringNamed } from './plan.ts';
+import { actorOf, approvalRefusals, manifestOfRelease, ringNamed } from './plan.ts';
+import { desktopVersionOf } from './promote-desktop.ts';
 
-export function rollbackPlan(ctx: Context, ringName: string): Plan {
+export function rollbackPlan(ctx: Context, ringName: string, acting = false): Plan {
   const ring = ringNamed(ctx, ringName);
-  if (ring.servers !== null || ring.database !== null) {
-    throw new MarqueeError(
-      'usage',
-      `Ring \`${ring.name}\` moves servers or a database, which Marquee rolls back from 0.5.0.`,
-    );
-  }
   const environment = environmentOf(ctx.config, ring, ctx.config.lines.main);
   const history = ctx.record.deployments(environment).filter((each) => isRelease(ctx, each));
   const current = history.find((each) => each.state === 'success') ?? null;
@@ -26,13 +23,15 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
       'refused',
       `${environment} runs nothing Marquee recorded, so there is nothing to roll back.`,
     );
+  const keyOf = (each: Deployment): string =>
+    `${each.ref} ${isObject(each.payload.input) ? String((each.payload.input as { commit?: unknown }).commit) : ''}`;
   const left = new Set<string>();
   if (current.task === 'marquee:rollback' && typeof current.payload.from === 'string')
     left.add(current.payload.from);
   let previous: Deployment | null = null;
   for (const each of history.slice(history.indexOf(current) + 1)) {
     if (
-      each.ref !== current.ref &&
+      keyOf(each) !== keyOf(current) &&
       !left.has(each.ref) &&
       (each.state === 'success' || each.state === 'inactive')
     ) {
@@ -62,9 +61,17 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
       steps: [],
     };
   }
-  says.push(`It goes back to ${previous.ref}, which ran there before.`);
+  const inputOf = (each: Deployment): string | null =>
+    isObject(each.payload.input) && typeof (each.payload.input as { commit?: unknown }).commit === 'string'
+      ? ((each.payload.input as { commit: string }).commit as string)
+      : null;
+  says.push(
+    previous.ref === current.ref
+      ? `It keeps ${current.ref}, and goes back to the input it ran with before, at ${(inputOf(previous) ?? 'none').slice(0, 12)}.`
+      : `It goes back to ${previous.ref}, which ran there before.`,
+  );
   const refusals: Refusal[] = [];
-  const approval = approvalRefusals(ctx, ring);
+  const approval = approvalRefusals(ctx, ring, acting);
   refusals.push(...approval.refusals);
   if (approval.says) says.push(approval.says);
   const now = manifestOfRelease(ctx, current.ref);
@@ -85,7 +92,21 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
     }
   }
   const steps: Step[] = [];
-  if (ring.desktop !== null) {
+  if (ring.servers !== null) {
+    const target = ctx.config.targets.find((each) => each.name === ring.servers)!;
+    const recorded = isObject(previous.payload.revisions)
+      ? (previous.payload.revisions as Record<string, string>)
+      : null;
+    const back = rollbackServerSteps(ring, target, recorded, previous.ref);
+    steps.push(...back.steps);
+    refusals.push(...back.refusals);
+  }
+  if (ring.database !== null)
+    says.push(
+      `${ring.name}'s database stays as it is: data never goes back, and every migration since ${previous.ref} only expanded.`,
+    );
+  const sameRelease = previous.ref === current.ref;
+  if (ring.desktop !== null && !sameRelease) {
     const desktop = ring.desktop;
     const unit = ctx.config.units.find(
       (each): each is DesktopUnit =>
@@ -127,7 +148,7 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
     }
   }
   const npm = ctx.config.units.find((unit) => unit.kind === 'npm');
-  if (npm && ctx.config.implicitRing) {
+  if (npm && ctx.config.implicitRing && !sameRelease) {
     const version = versionOfTag(ctx.config.tag, previous.ref);
     const distTag = distTagFor(ctx.config, lineOf(ctx, previous.ref));
     const spec = `${packageName(ctx)}@${version ? `${version.major}.${version.minor}.${version.patch}` : previous.ref}`;
@@ -157,7 +178,15 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
         environment,
         ref: previous.ref,
         task: 'marquee:rollback',
-        payload: { ...previous.payload, release: previous.ref, from: current.ref, approver: actorOf(ctx) },
+        payload: {
+          ...previous.payload,
+          ...('migrations' in current.payload ? { migrations: current.payload.migrations } : {}),
+          ...('environment' in current.payload ? { environment: current.payload.environment } : {}),
+          ...('migrationsUnit' in current.payload ? { migrationsUnit: current.payload.migrationsUnit } : {}),
+          release: previous.ref,
+          from: current.ref,
+          approver: actorOf(ctx),
+        },
         description: `${previous.ref} back in ${ring.name}, from ${current.ref}`,
         production: ring === lastRing(ctx.config),
       });
@@ -165,5 +194,6 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
       return `Deployment ${made.id}.`;
     },
   });
+  refusals.push(...planModeRefusals(steps, acting));
   return { command: 'rollback', says, facts, refusals, steps };
 }

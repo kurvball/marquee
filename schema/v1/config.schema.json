@@ -712,6 +712,12 @@
               "type": "string",
               "description": "A command that checks the jobs before traffic moves.",
               "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "description": "The front service's run.app host, such as `acme-api-abc123-ew.a.run.app`, so the smoke reaches its candidate at `https://<candidate>---<url>/`.",
+              "minLength": 1,
+              "x-added-in": "unreleased"
             }
           }
         },

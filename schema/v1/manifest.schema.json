@@ -105,6 +105,27 @@
                 }
               }
             }
+          },
+          "images": {
+            "type": "array",
+            "description": "For an image unit: the image it built and pushed, by digest, which promotion deploys and never rebuilds.",
+            "x-added-in": "unreleased",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "digest"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The image's name, without a tag: `europe-docker.pkg.dev/acme/app/api`."
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$",
+                  "description": "Its digest."
+                }
+              }
+            }
           }
         }
       }

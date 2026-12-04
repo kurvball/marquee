@@ -219,8 +219,8 @@ describe('marquee release', () => {
     );
   });
 
-  it('refuses a version tagged on another line, a missing changelog section, and a unit it cannot release yet', () => {
-    const { lib } = library('units:\n  package: { kind: npm }\n  api: { kind: image, build: ./build.sh }\n');
+  it('refuses a version tagged on another line, and a missing changelog section', () => {
+    const { lib } = library('units:\n  package: { kind: npm }\n');
     lib.git('switch', '-q', '-c', 'other');
     lib.commit('Elsewhere');
     lib.git('tag', '-a', 'v1.1.0', '-m', 'x');
@@ -231,7 +231,6 @@ describe('marquee release', () => {
     expect(refused.refusals.map((each) => each.says)).toEqual([
       "v1.1.0 already exists on another line, so main can't release 1.1.0: give it the next version with a changeset.",
       'CHANGELOG.md has no section for 1.1.0: run the version step first.',
-      'Unit `api` is a `image` unit, which Marquee releases from 0.4.0.',
     ]);
   });
 
