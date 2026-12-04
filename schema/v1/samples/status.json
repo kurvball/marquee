@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "ok": true,
+  "record": "acme/lib on GitHub",
+  "repository": "acme/lib",
+  "version": "2.1.0",
+  "rings": [
+    {
+      "ring": "production",
+      "environment": "production",
+      "release": "v2.1.0",
+      "deployment": "11",
+      "since": "2026-12-01T09:14:52Z",
+      "by": "maintainer"
+    }
+  ],
+  "production": {
+    "tag": "v2.1.0",
+    "source": "deployment",
+    "environment": "production",
+    "deployment": "11"
+  },
+  "lines": [
+    {
+      "name": "release/1.x",
+      "ref": "refs/heads/release/1.x",
+      "latest": "v1.4.1",
+      "environment": "production/release-1.x",
+      "runsIn": [
+        "production/release-1.x"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+---
+import { Aside } from '@astrojs/starlight/components';
+
+interface Props {
+  source: string;
+}
+
+const { source } = Astro.props;
+---
+
+{
+  import.meta.env.DEV && (
+    <Aside type="caution" title="Generated page">
+      This page is generated from <code>{source}</code>. Edit that instead: the next build replaces any change
+      made here.
+    </Aside>
+  )
+}

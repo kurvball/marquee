@@ -1,0 +1,12 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+docs/dist/
+docs/.astro/
+*.tgz
+docs/src/content/docs/reference/cli.mdx
+docs/src/content/docs/reference/json.mdx
+docs/src/content/docs/changelog.mdx
+schema/v1/samples/
+examples/desktop/out/
+docs/src/content/docs/reference/config.mdx

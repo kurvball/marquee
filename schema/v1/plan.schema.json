@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/plan.schema.json",
+  "title": "A plan, and what was done",
+  "description": "What a command that plans prints: its facts, every refusal, and each step with the exact command or call it makes. Without --yes, nothing is done.",
+  "x-added-in": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "command", "ok", "outcome", "facts", "refusals", "steps"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1 for everything in schema/v1/."
+    },
+    "command": {
+      "type": "string",
+      "description": "The command that planned, such as `plan`."
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "False when a gate refused it or a step failed."
+    },
+    "outcome": {
+      "enum": ["planned", "done", "refused", "failed", "nothing"],
+      "description": "`planned`: nothing was done. `done`: every step was. `refused`: a gate refused, so nothing was done. `failed`: a step failed, and the ones after it were not run. `nothing`: there was nothing to do."
+    },
+    "facts": {
+      "type": "object",
+      "description": "What the plan stands on. Each command fills the fields it knows.",
+      "additionalProperties": false,
+      "properties": {
+        "ring": {
+          "type": "string",
+          "description": "The ring."
+        },
+        "environment": {
+          "type": "string",
+          "description": "The GitHub environment its Deployment uses."
+        },
+        "release": {
+          "type": "string",
+          "description": "The release, as its tag."
+        },
+        "line": {
+          "type": "string",
+          "description": "The line the release is from."
+        },
+        "running": {
+          "type": ["string", "null"],
+          "description": "What the ring runs now, or null."
+        },
+        "production": {
+          "type": ["string", "null"],
+          "description": "Production's tag, or null."
+        }
+      }
+    },
+    "refusals": {
+      "type": "array",
+      "description": "Each gate that refuses, and why.",
+      "items": {
+        "type": "object",
+        "description": "One refusal.",
+        "additionalProperties": false,
+        "required": ["gate", "says"],
+        "properties": {
+          "gate": {
+            "type": "string",
+            "description": "The gate, such as `approval`, `after` or `flow-back`."
+          },
+          "says": {
+            "type": "string",
+            "description": "Why, in plain words."
+          }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "description": "The steps, in order.",
+      "items": {
+        "type": "object",
+        "description": "One step of the plan, in order.",
+        "additionalProperties": false,
+        "required": ["n", "piece", "does", "done"],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "Its number, from 1.",
+            "minimum": 1
+          },
+          "piece": {
+            "type": "string",
+            "description": "The piece the step belongs to, such as `npm`, `docs` or `record`."
+          },
+          "does": {
+            "type": "string",
+            "description": "What it does, in plain words."
+          },
+          "run": {
+            "type": "string",
+            "description": "The exact command it runs, shell-quoted."
+          },
+          "call": {
+            "type": "string",
+            "description": "The API call or workflow it makes."
+          },
+          "note": {
+            "type": "string",
+            "description": "What else to know: a skipped switch, a pick that applies cleanly."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Whether it was done. Plan mode does nothing, so every step says false."
+          },
+          "skipped": {
+            "type": "boolean",
+            "description": "True when the step is skipped, and why is in `note`: a switch that is off."
+          },
+          "result": {
+            "type": "string",
+            "description": "What doing it gave, when it was done."
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "string",
+      "description": "When a step failed: which one, and what it said."
+    }
+  }
+}

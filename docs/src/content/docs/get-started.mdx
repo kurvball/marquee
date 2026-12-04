@@ -1,0 +1,42 @@
+---
+title: Get started
+description: Install Marquee in your repository from its latest release, write a marquee.yaml, and read what runs where.
+type: get-started
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import PackageManagerTabs from '../../components/PackageManagerTabs.astro';
+import manifest from '../../../../package.json';
+
+export const release = `https://github.com/kurvball/marquee/releases/download/v${manifest.version}/kurvball-marquee-${manifest.version}.tgz`;
+
+Marquee is a command, `marquee`, and one config file, `marquee.yaml`. It needs Node 22.18 or later, Git, and the
+GitHub CLI (`gh`) signed in to the repository it reads. Install it as a dev dependency, from its latest release.
+
+<PackageManagerTabs dev add={release} />
+
+While Marquee's repository is private, only people with access to it can download that file. Download it with `gh`
+first, then install the file:
+
+```sh title="Terminal"
+gh release download --repo kurvball/marquee --pattern '*.tgz'
+pnpm add -D ./kurvball-marquee-*.tgz
+```
+
+Run it through your package manager, never as a bare `npx marquee`: npm's unscoped `marquee` is another package.
+
+<PackageManagerTabs exec="marquee status" />
+
+<CardGrid>
+  <LinkCard
+    title="Tutorial"
+    description="Read a small library's record, and plan its next release."
+    href="/tutorial/read-the-record/"
+  />
+  <LinkCard
+    title="Concepts"
+    description="Lines, releases, rings, gates and flow-back."
+    href="/concepts/the-five-words/"
+  />
+  <LinkCard title="Config file" description="Every key of marquee.yaml." href="/reference/config/" />
+</CardGrid>

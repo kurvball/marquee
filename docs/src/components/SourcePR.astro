@@ -1,0 +1,13 @@
+---
+import { REPOSITORY } from './project.ts';
+
+interface Props {
+  number: number;
+}
+
+const { number } = Astro.props;
+---
+
+<p class="source-pr">
+  Changed in <a href={`https://github.com/${REPOSITORY}/pull/${number}`}>{REPOSITORY}#{number}</a>.
+</p>

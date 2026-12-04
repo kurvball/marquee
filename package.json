@@ -1,0 +1,76 @@
+{
+  "name": "@kurvball/marquee",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Release a project through the rings it chooses: build once at the tag, promote the same release from ring to ring, and ship a hotfix from the tag production runs. Gates answer in JSON; every record lives on GitHub.",
+  "keywords": [
+    "release",
+    "promotion",
+    "hotfix",
+    "changesets",
+    "deployments",
+    "desktop-updates",
+    "migrations",
+    "github-actions"
+  ],
+  "license": "MIT",
+  "author": "Kurvball",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kurvball/marquee.git"
+  },
+  "homepage": "https://marquee.kurvball.ca",
+  "bugs": {
+    "url": "https://github.com/kurvball/marquee/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "marquee": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/v1/*": "./schema/v1/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath scripts/hooks || true",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "lint": "node scripts/private-names.ts && node scripts/no-baseline.ts && prettier --check . && oxlint --deny-warnings src scripts test docs/scripts && ashlar check",
+    "format": "prettier --write .",
+    "smoke": "node scripts/smoke.ts",
+    "prepack": "pnpm build",
+    "docs:build": "pnpm --filter marquee-docs build",
+    "docs:dev": "pnpm --filter marquee-docs dev",
+    "docs:preview": "pnpm --filter marquee-docs preview",
+    "changeset": "changeset",
+    "release:version": "changeset version && node scripts/changelog.ts && prettier --write CHANGELOG.md package.json",
+    "release:publish": "node scripts/release.ts"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.0.3",
+    "@kurvball/ashlar": "https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz",
+    "@types/node": "^22.20.5",
+    "oxlint": "1.96.0",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vitest": "^3.2.7"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

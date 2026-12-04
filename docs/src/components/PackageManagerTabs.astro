@@ -1,0 +1,33 @@
+---
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+
+interface Props {
+  add?: string;
+  dev?: boolean;
+  exec?: string;
+}
+
+const { add, dev = false, exec } = Astro.props;
+const flag = dev ? ' -D' : '';
+const commands: [string, string][] = add
+  ? [
+      ['pnpm', `pnpm add${flag} ${add}`],
+      ['npm', `npm install${flag} ${add}`],
+      ['Yarn', `yarn add${flag} ${add}`],
+    ]
+  : [
+      ['pnpm', `pnpm exec ${exec}`],
+      ['npm', `npx --no-install ${exec}`],
+      ['Yarn', `yarn ${exec}`],
+    ];
+---
+
+<Tabs syncKey="package-managers">
+  {
+    commands.map(([manager, command]) => (
+      <TabItem label={manager}>
+        <Code code={command} lang="sh" title="Terminal" />
+      </TabItem>
+    ))
+  }
+</Tabs>

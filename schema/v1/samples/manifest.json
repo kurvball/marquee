@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "project": "@acme/app",
+  "release": "v0.4.3",
+  "version": "0.4.3",
+  "commit": "5e1c0a7d2b8f4c6e9a0b1c2d3e4f5a6b7c8d9e0f",
+  "line": "release/0.4",
+  "made": "2026-12-03T15:20:44Z",
+  "built": [
+    {
+      "unit": "api",
+      "kind": "image",
+      "artifacts": [
+        {
+          "name": "api.digest",
+          "size": 72,
+          "sha256": "3f1d6c0b8a1e2f4d5c6b7a8998a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9",
+          "digest": "sha256:9b2c1a0f8e7d6c5b4a39281706f5e4d3c2b1a0918f7e6d5c4b3a291807f6e5d4"
+        }
+      ]
+    }
+  ],
+  "kept": [
+    {
+      "unit": "desktop",
+      "kind": "tauri",
+      "from": "v0.4.2"
+    }
+  ],
+  "migrations": [
+    {
+      "unit": "schema",
+      "name": "ideas/0012_draft_ids",
+      "checksum": "e4c1b7a2d9f0386b5a4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+      "kind": "expand",
+      "needs": null
+    }
+  ],
+  "desktopMinimum": "0.4.0",
+  "dependencies": [],
+  "gates": [
+    {
+      "gate": "rehearse",
+      "ok": true,
+      "asset": "gates/rehearse.json"
+    }
+  ]
+}

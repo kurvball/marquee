@@ -1,0 +1,68 @@
+---
+title: Overview
+description: Marquee releases a project through the rings it chooses. It builds each release once at its tag, moves that same release from ring to ring, and ships a hotfix from the tag production runs without the work waiting in staging.
+type: overview
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Marquee releases a project through the rings it chooses. A **release** is built once, at its tag, and a record of
+it moves from **ring** to ring: a server environment, a desktop channel, or simply "published" for a library. A
+hotfix gets a **line** cut from the tag production runs, so it ships without the work waiting in staging, and
+Marquee refuses any later release that lacks a fix production already has. **Gates** are any command that answers in
+JSON, and every record lives on GitHub.
+
+<Aside title="Being built">
+  Marquee is being built toward 1.0.0. This version reads the record and plans: `marquee status` says what
+  runs where, and `marquee plan` says what promoting a release would do. Releasing, the hotfix lane, rings
+  with servers and desktop channels arrive in the versions after it.
+</Aside>
+
+## What it looks like
+
+A library with a `release/1.x` line asks what runs where:
+
+```console title="Terminal"
+$ pnpm exec marquee status
+Marquee reads acme/lib on GitHub.
+The version file says 2.1.0.
+
+Ring        Runs    Since       By          Deployment
+production  v2.1.0  2026-12-01  maintainer  11
+
+Production runs v2.1.0, from Deployment 11.
+
+Open lines:
+  release/1.x  v1.4.1  runs in production/release-1.x
+```
+
+Production's tag comes from a GitHub Deployment, never from a branch name. That tag is the base a comparison runs
+against, the root a hotfix line is cut from, and the release a rollback returns to.
+
+## What's inside
+
+| Piece                                   | What it does                                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [The record](/concepts/the-record/)     | Tags, GitHub Releases with a manifest, and a GitHub Deployment for every move into a ring.     |
+| [Plan first](/concepts/the-five-words/) | Every command prints its plan, with each command and API call, and acts only with `--yes`.     |
+| [Rings](/concepts/the-five-words/)      | Server environments and desktop channels as one ordered sequence, each with its own approvers. |
+| [Lines](/concepts/the-five-words/)      | Release lines cut on demand from production's tag, which take patches while `main` moves on.   |
+| [Gates](/concepts/the-five-words/)      | Commands that answer in JSON, such as `ashlar check --json`; Marquee imports none of them.     |
+
+<CardGrid>
+  <LinkCard
+    title="Get started"
+    description="Install Marquee and read your project's record."
+    href="/get-started/"
+  />
+  <LinkCard
+    title="Tutorial"
+    description="Read a small library's record, and plan its next release."
+    href="/tutorial/read-the-record/"
+  />
+  <LinkCard
+    title="Reference"
+    description="Every command, config key and JSON output."
+    href="/reference/cli/"
+  />
+</CardGrid>

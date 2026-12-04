@@ -6,3 +6,7 @@ coverage/
 docs/dist/
 .claude/worktrees/
 .marquee/
+docs/src/content/docs/reference/cli.mdx
+docs/src/content/docs/reference/json.mdx
+docs/src/content/docs/reference/config.mdx
+docs/src/content/docs/changelog.mdx

@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "repository": "acme/lib",
+  "releases": [
+    {
+      "tag": "v2.1.0",
+      "draft": false,
+      "prerelease": false,
+      "createdAt": "2026-12-01T09:12:40Z",
+      "publishedAt": "2026-12-01T09:12:41Z",
+      "assets": [
+        { "name": "acme-lib-2.1.0.tgz", "size": 48213 },
+        { "name": "manifest.json", "size": 912 }
+      ]
+    }
+  ],
+  "deployments": [
+    {
+      "id": "11",
+      "environment": "production",
+      "ref": "v2.1.0",
+      "task": "marquee:promote",
+      "payload": { "release": "v2.1.0", "line": "main" },
+      "createdAt": "2026-12-01T09:14:52Z",
+      "creator": "maintainer",
+      "state": "success"
+    }
+  ]
+}

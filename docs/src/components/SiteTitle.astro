@@ -1,0 +1,21 @@
+---
+import Default from '@astrojs/starlight/components/SiteTitle.astro';
+import manifest from '../../../package.json';
+---
+
+<div class="site-title-with-version">
+  <Default />
+  <span class="version" title="The version these docs describe">v{manifest.version}</span>
+</div>
+
+<style>
+  .site-title-with-version {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .version {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+</style>

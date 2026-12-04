@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/error.schema.json",
+  "title": "An error",
+  "description": "What any command prints with --json when it cannot run: the command line or the config is wrong, or something it reads failed.",
+  "x-added-in": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "ok", "error"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1 for everything in schema/v1/."
+    },
+    "ok": {
+      "const": false,
+      "description": "Always false."
+    },
+    "error": {
+      "type": "object",
+      "description": "What went wrong.",
+      "additionalProperties": false,
+      "required": ["code", "says"],
+      "properties": {
+        "code": {
+          "enum": ["usage", "config", "record", "refused", "failed"],
+          "description": "`usage`, `config` and `record` (the record can't be read: no `gh`, no access, a broken file) exit 2; `refused` and `failed` exit 1."
+        },
+        "says": {
+          "type": "string",
+          "description": "What went wrong, in plain words, and what to do."
+        }
+      }
+    }
+  }
+}

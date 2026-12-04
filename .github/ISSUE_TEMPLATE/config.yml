@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/kurvball/marquee/discussions/categories/q-a
+    about: Questions go to Discussions, where answers stay searchable.
+  - name: Suggest an idea
+    url: https://github.com/kurvball/marquee/discussions/categories/ideas
+    about: Ideas start in Discussions. An accepted idea becomes an issue.
+  - name: Read the docs
+    url: https://marquee.kurvball.ca
+    about: How to release through rings, ship a hotfix and add a gate.
+  - name: Report a security vulnerability
+    url: https://github.com/kurvball/marquee/security/policy
+    about: Report it privately, never in a public issue.

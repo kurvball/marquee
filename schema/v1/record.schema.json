@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/record.schema.json",
+  "title": "A file record",
+  "description": "The Releases and Deployments `--record file:<path>` reads and writes, in one JSON file: the same record GitHub holds, for tests and for proofs that must not reach GitHub.",
+  "x-added-in": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "releases", "deployments"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1."
+    },
+    "repository": {
+      "type": "string",
+      "description": "The repository this record stands for, `owner/name`."
+    },
+    "releases": {
+      "type": "array",
+      "description": "Every Release.",
+      "items": {
+        "type": "object",
+        "description": "One GitHub Release.",
+        "additionalProperties": false,
+        "required": ["tag", "draft", "prerelease", "createdAt", "publishedAt", "assets"],
+        "properties": {
+          "tag": {
+            "type": "string",
+            "description": "Its tag."
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Whether it is a draft."
+          },
+          "prerelease": {
+            "type": "boolean",
+            "description": "Whether it is a pre-release."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was made, in UTC."
+          },
+          "publishedAt": {
+            "type": ["string", "null"],
+            "description": "When it was published, or null for a draft."
+          },
+          "assets": {
+            "type": "array",
+            "description": "Its files.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "size"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The file name."
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "Its size in bytes.",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "deployments": {
+      "type": "array",
+      "description": "Every Deployment.",
+      "items": {
+        "type": "object",
+        "description": "One GitHub Deployment, with its newest status.",
+        "additionalProperties": false,
+        "required": ["id", "environment", "ref", "task", "payload", "createdAt", "creator", "state"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id."
+          },
+          "environment": {
+            "type": "string",
+            "description": "Its environment: a ring, or `production/<line>` for a library line."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The tag it deployed."
+          },
+          "task": {
+            "type": "string",
+            "description": "`marquee:promote` or `marquee:rollback`; Marquee reads no other task."
+          },
+          "payload": {
+            "type": "object",
+            "description": "What Marquee recorded with it."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was made, in UTC."
+          },
+          "creator": {
+            "type": ["string", "null"],
+            "description": "Who made it."
+          },
+          "state": {
+            "enum": ["pending", "queued", "in_progress", "success", "failure", "error", "inactive"],
+            "description": "Its newest status."
+          }
+        }
+      }
+    }
+  }
+}
