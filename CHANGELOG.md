@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 0.2.1
+
+_Released 2026-12-04._
+
+### Patch Changes
+
+- A release in GitHub Actions no longer fails when `setup-node` has written an `.npmrc` that reads `NODE_AUTH_TOKEN`: the commands Marquee runs (builds, gates, `pnpm pack`, Changesets' version step) no longer read the job's npm user config, so they neither see the token nor warn that it is missing. A failing build now says the last lines of its error output.
+
 ## 0.2.0
 
 _Released 2026-12-04._
