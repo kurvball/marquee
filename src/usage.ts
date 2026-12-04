@@ -48,16 +48,31 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'plan',
     synopsis:
-      'marquee plan <ring> [--release <tag>] [--json] [--config <file>] [--record <github|file:path>]',
+      'marquee plan <ring> [--release <tag>] [--input-commit <sha>] [--json] [--config <file>] [--record <github|file:path>]',
     says: "Prints everything moving a release into a ring would do, step by step with each command and API call, and every gate that refuses it. It changes nothing. Without --release, the release is the version file's version.",
     exits:
       '0 when the plan holds, 1 when a gate refuses it, or 2 when the ring, the release or the config is wrong.',
     since: '0.1.0',
     options: [
       { flag: '--release', value: '<tag>', says: 'The release to plan, such as v1.2.0.', since: '0.1.0' },
+      {
+        flag: '--input-commit',
+        value: '<sha>',
+        says: "Plans with the ring's input as this commit holds it.",
+        since: '0.5.0',
+      },
       ...COMMON_OPTIONS,
     ],
     example: 'marquee plan production --release v1.2.0',
+  },
+  {
+    name: 'mcp',
+    synopsis: 'marquee mcp',
+    says: "Starts an MCP server on stdio, for agents. Its tools mirror the commands that read: status and plan, each answering with the same JSON as --json and with that command's schema as its output schema. It changes nothing, writes only the protocol on stdout, and stops when its client closes it.",
+    exits: '0 when the client closes it, or 2 when it is given arguments.',
+    since: 'unreleased',
+    options: [],
+    example: 'marquee mcp',
   },
   {
     name: 'check',

@@ -6,6 +6,7 @@ import { check, checkJson, checkOk, checkText, reservedOf } from './commands/che
 import { docsPlan } from './commands/docs.ts';
 import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
 import { rollbackPlan } from './commands/rollback.ts';
+import { serve } from './commands/mcp.ts';
 import { buildPlan, custodyRefusals } from './pieces/desktop.ts';
 import { promotionPlan } from './commands/plan.ts';
 import { releasePlan } from './commands/release.ts';
@@ -30,6 +31,7 @@ export interface Io {
   readonly err: (text: string) => void;
   readonly run?: Runner;
   readonly now?: () => Date;
+  readonly input?: NodeJS.ReadableStream;
 }
 
 const COMMON_VALUED = ['config', 'record'];
@@ -125,6 +127,19 @@ function dispatch(argv: readonly string[], io: Io): number {
     io.out(json ? printed(jsonOf(carried)) : textOf(carried));
     return exitOf(carried);
   };
+  if (command === 'mcp') {
+    if (args.positional.length > 0) throw new MarqueeError('usage', 'marquee mcp takes no arguments.');
+    serve({
+      input: io.input ?? process.stdin,
+      write: io.out,
+      run: (asked) => {
+        let out = '';
+        const code = main(asked, { ...io, out: (text) => (out += text) });
+        return { code, out };
+      },
+    });
+    return 0;
+  }
   if (command === 'status') {
     if (args.positional.length > 0) throw new MarqueeError('usage', 'marquee status takes no arguments.');
     const status = statusOf(ctx());
@@ -263,5 +278,6 @@ if (invoked === fileURLToPath(import.meta.url)) {
     env: process.env,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
+    input: process.stdin,
   });
 }
