@@ -33,13 +33,13 @@ function previousOn(ctx: Context, tag: string): string | null {
 
 interface Before {
   readonly kept: ReadonlyMap<string, string>;
-  readonly dependencies: readonly Dependency[];
+  readonly dependencies: readonly Dependency[] | null;
 }
 
 function beforeOf(ctx: Context, previous: string | null): Before {
   const text = previous === null ? null : ctx.record.asset(previous, 'manifest.json');
   const parsed = text === null ? null : parseJson(text);
-  if (!parsed?.ok || !isObject(parsed.value)) return { kept: new Map(), dependencies: [] };
+  if (!parsed?.ok || !isObject(parsed.value)) return { kept: new Map(), dependencies: null };
   const value = parsed.value as { kept?: { unit: string; from: string }[]; dependencies?: Dependency[] };
   return {
     kept: new Map((value.kept ?? []).map((each) => [each.unit, each.from])),
@@ -102,7 +102,7 @@ export function releasePlan(ctx: Context): Plan {
   const before = beforeOf(ctx, previous);
   const family = familyOf(ctx);
   refusals.push(...family.refusals);
-  if (!main) refusals.push(...lineRefusals(family.dependencies, before.dependencies, line));
+  if (!main) refusals.push(...lineRefusals(family.dependencies, before.dependencies ?? [], line));
   if (state === 'here' && released && recorded && published) {
     return {
       command: 'release',
@@ -164,7 +164,11 @@ export function releasePlan(ctx: Context): Plan {
           { project: name, version, line, dependencies: family.dependencies },
           extra,
         );
-        notes = notesOf(section ?? '', changedDependencies(family.dependencies, before.dependencies), told);
+        notes = notesOf(
+          section ?? '',
+          before.dependencies === null ? [] : changedDependencies(family.dependencies, before.dependencies),
+          told,
+        );
         writeFileSync(join(work.out, 'notes.md'), `${notes}\n`);
         return `${files.length} files, ${work.built.length} built and ${work.kept.length} kept units.`;
       },
