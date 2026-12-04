@@ -11,7 +11,7 @@ Marquee's commands and its config use five words. Each one names a thing you can
 | **Line**      | A branch releases are cut from. `main` is the main line; a release line is cut from a released tag.  | `main`, `release/0.4`, `release/1.x`     |
 | **Release**   | A version tag, and a manifest naming every artifact built for it, on its GitHub Release.             | `v0.4.3` with its `manifest.json`        |
 | **Ring**      | A place a release runs, ordered by audience: a server environment or a desktop channel.              | staging, beta, production                |
-| **Gate**      | A command that answers yes or no, in JSON, before a change enters a line or a release enters a ring. | `ashlar check --json`, a smoke, approval |
+| **Gate**      | A command that answers yes or no, in JSON, before a change enters a line or a release enters a ring. | `ashlar check --gate`, a smoke, approval |
 | **Flow-back** | Making sure a fix is on both its line and `main`, checked so that no fix is lost.                    | a cherry-pick pull request               |
 
 ## Rings, not stages

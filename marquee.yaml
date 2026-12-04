@@ -5,7 +5,7 @@ units:
   package: { kind: npm }
   docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: marquee.kurvball.ca }
 gates:
-  ashlar: { at: [pr], run: pnpm exec ashlar check --json }
+  ashlar: { at: [pr], run: 'pnpm exec ashlar check --gate --since {base}' }
 names:
   reserved:
     - 2da6b8469bef50bac52c74a888801564739c60191cebcd404b00d23e11e4aeaf
