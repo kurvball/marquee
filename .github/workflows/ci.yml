@@ -1,3 +1,4 @@
+# Copied from Cast's ci.yml for Marquee's first release; 0.2.0 replaces it with a caller of Marquee's own workflow.
 name: CI
 
 on:

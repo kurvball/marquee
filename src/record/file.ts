@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { problemsOf, validatorFor } from '../config/schema.ts';
 import { MarqueeError } from '../errors.ts';
-import { isObject, parseJson, printed } from '../json.ts';
+import { parseJson, printed } from '../json.ts';
 import type { Deployment, DeploymentState, NewDeployment, RecordStore, Release } from './types.ts';
 
 interface Stored {
@@ -9,6 +10,8 @@ interface Stored {
   releases: Release[];
   deployments: Deployment[];
 }
+
+export const EMPTY_RECORD = '{ "v": 1, "releases": [], "deployments": [] }';
 
 const newestFirst = (a: Deployment, b: Deployment): number =>
   b.createdAt.localeCompare(a.createdAt) || Number(b.id) - Number(a.id);
@@ -23,24 +26,27 @@ export class FileRecord implements RecordStore {
     this.path = path;
     this.where = `the file record ${path}`;
     this.now = now;
-    this.data = existsSync(path) ? FileRecord.read(path) : { v: 1, releases: [], deployments: [] };
+    this.data = FileRecord.read(path);
   }
 
   private static read(path: string): Stored {
+    if (!existsSync(path)) {
+      throw new MarqueeError('record', `There is no record at ${path}. Start one with ${EMPTY_RECORD}.`);
+    }
+    if (statSync(path).isDirectory())
+      throw new MarqueeError('record', `${path} is a folder; a file record is one JSON file.`);
     const parsed = parseJson(readFileSync(path, 'utf8'));
-    if (!parsed.ok || !isObject(parsed.value) || parsed.value.v !== 1) {
+    if (!parsed.ok) throw new MarqueeError('record', `${path} isn't JSON: ${parsed.why}`);
+    const validate = validatorFor('record');
+    if (!validate(parsed.value)) {
       throw new MarqueeError(
-        'config',
-        `${path} isn't a Marquee file record: it needs {"v": 1, "releases": [], "deployments": []}.`,
+        'record',
+        [`${path} isn't a Marquee file record:`, ...problemsOf(validate.errors).map((p) => `- ${p}`)].join(
+          '\n',
+        ),
       );
     }
-    const value = parsed.value as Partial<Stored>;
-    return {
-      v: 1,
-      repository: value.repository,
-      releases: value.releases ?? [],
-      deployments: value.deployments ?? [],
-    };
+    return parsed.value as Stored;
   }
 
   private save(): void {
@@ -62,7 +68,9 @@ export class FileRecord implements RecordStore {
   }
 
   createDeployment(deployment: NewDeployment): Deployment {
-    const id = String(this.data.deployments.reduce((top, each) => Math.max(top, Number(each.id)), 0) + 1);
+    const id = String(
+      this.data.deployments.reduce((top, each) => Math.max(top, Number(each.id) || 0), 0) + 1,
+    );
     const made: Deployment = {
       id,
       environment: deployment.environment,

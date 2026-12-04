@@ -1,9 +1,10 @@
-import type { Ring } from '../config/types.ts';
+import type { NpmUnit, Ring } from '../config/types.ts';
 import { type Context, packageName, versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
-import { environmentOf, lastRing, liveIn, productionOf } from '../rings.ts';
-import { formatVersion, lineFor, tagFor, versionOfTag } from '../semver.ts';
+import { GitHubRecord } from '../record/github.ts';
+import { environmentOf, firstHotfixRing, lastRing, lineOf, liveIn, productionOf } from '../rings.ts';
+import { formatVersion, tagFor, versionOfTag } from '../semver.ts';
 
 export function ringNamed(ctx: Context, name: string): Ring {
   const ring = ctx.config.rings.find((each) => each.name === name);
@@ -15,24 +16,10 @@ export function ringNamed(ctx: Context, name: string): Ring {
 }
 
 export function actorOf(ctx: Context): string | null {
-  const named = ctx.env.MARQUEE_ACTOR ?? ctx.env.GITHUB_ACTOR;
-  if (named) return named;
-  if (!ctx.record.where.endsWith('on GitHub')) return null;
+  if (ctx.env.GITHUB_ACTOR) return ctx.env.GITHUB_ACTOR;
+  if (!(ctx.record instanceof GitHubRecord)) return null;
   const ran = ctx.run('gh', ['api', 'user', '--jq', '.login']);
   return ran.status === 0 && ran.stdout.trim() !== '' ? ran.stdout.trim() : null;
-}
-
-export function lineOfTag(ctx: Context, tag: string): string {
-  const version = versionOfTag(ctx.config.tag, tag);
-  const template = ctx.config.lines.release;
-  if (!version || template === null) return ctx.config.lines.main;
-  const line = lineFor(template, version);
-  const ref = ctx.git.remoteBranches().includes(line) ? `refs/remotes/origin/${line}` : `refs/heads/${line}`;
-  const main = ctx.git.mainRef(ctx.config.lines.main);
-  const onMain = main !== null && ctx.git.exists(tag) && ctx.git.isAncestor(tag, main);
-  return !onMain && ctx.git.exists(ref) && ctx.git.exists(tag) && ctx.git.isAncestor(tag, ref)
-    ? line
-    : ctx.config.lines.main;
 }
 
 function approvalRefusals(ctx: Context, ring: Ring): { refusals: Refusal[]; says: string | null } {
@@ -40,15 +27,41 @@ function approvalRefusals(ctx: Context, ring: Ring): { refusals: Refusal[]; says
   const actor = actorOf(ctx);
   const list = ring.approvers.map((login) => `@${login}`).join(', ');
   if (actor === null) return { refusals: [], says: `Approval: one of ${list}; checked when this runs.` };
-  if (ring.approvers.includes(actor)) return { refusals: [], says: `Approval: @${actor}, one of ${list}.` };
+  if (ring.approvers.some((login) => login.toLowerCase() === actor.toLowerCase())) {
+    return { refusals: [], says: `Approval: @${actor}, one of ${list}.` };
+  }
   return {
     refusals: [{ gate: 'approval', says: `@${actor} isn't one of ${ring.name}'s approvers (${list}).` }],
     says: null,
   };
 }
 
-export function tarballOf(ctx: Context, tag: string): string {
-  const name = packageName(ctx).replace(/^@/, '').replace('/', '-');
+function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Refusal[] {
+  const fromLine = line !== ctx.config.lines.main;
+  const hotfix = fromLine ? firstHotfixRing(ctx.config) : null;
+  if (hotfix !== null) {
+    const at = ctx.config.rings.indexOf(ring);
+    const entry = ctx.config.rings.indexOf(hotfix);
+    if (at < entry) {
+      return [
+        {
+          gate: 'after',
+          says: `${tag} is from ${line}, so it skips ${ring.name}: it enters ${hotfix.name} first.`,
+        },
+      ];
+    }
+    if (at === entry) return [];
+  }
+  if (ring.after === null) return [];
+  const before = ringNamed(ctx, ring.after);
+  const there = liveIn(ctx, environmentOf(ctx.config, before, line));
+  return there?.ref === tag
+    ? []
+    : [{ gate: 'after', says: `${tag} isn't running in ${before.name}, which ${ring.name} comes after.` }];
+}
+
+export function tarballOf(ctx: Context, unit: NpmUnit, tag: string): string {
+  const name = packageName(ctx, unit.dir).replace(/^@/, '').replace('/', '-');
   return `${name}-${formatVersion(versionOfTag(ctx.config.tag, tag) ?? versionNow(ctx.config))}.tgz`;
 }
 
@@ -63,8 +76,8 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] 
       steps.push({
         piece: 'npm',
         does: `Publish ${tag}'s tarball to npm under the dist-tag ${distTag}`,
-        run: ['npm', 'publish', tarballOf(ctx, tag), '--tag', distTag, '--access', 'public'],
-        note: on ? 'NPM_PUBLISH is on.' : 'Skipped: the NPM_PUBLISH switch is off.',
+        run: ['npm', 'publish', tarballOf(ctx, unit, tag), '--tag', distTag, '--access', 'public'],
+        ...(on ? { note: 'NPM_PUBLISH is on.' } : { skip: 'the NPM_PUBLISH switch is off' }),
       });
     }
     if (unit.kind === 'pages' && main) {
@@ -73,11 +86,19 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] 
         piece: 'docs',
         does: `Deploy the docs built at ${tag} to GitHub Pages${unit.domain ? ` at ${unit.domain}` : ''}`,
         call: 'the docs workflow: upload-pages-artifact, then deploy-pages',
-        note: on ? 'DOCS_PAGES is on.' : 'Skipped: the DOCS_PAGES switch is off.',
+        ...(on ? { note: 'DOCS_PAGES is on.' } : { skip: 'the DOCS_PAGES switch is off' }),
       });
     }
   }
   return steps;
+}
+
+function productionSays(ctx: Context, named: string): string {
+  const production = productionOf(ctx);
+  if (production.tag === null) return `${named} runs nothing yet.`;
+  if (production.source === 'deployment') return `${named} runs ${production.tag}.`;
+  const from = production.source === 'release' ? 'the latest Release' : 'the highest version tag on main';
+  return `${named} runs ${production.tag} (read from ${from}: no Deployment records it).`;
 }
 
 export function promotionPlan(ctx: Context, ringName: string, release?: string): Plan {
@@ -92,7 +113,7 @@ export function promotionPlan(ctx: Context, ringName: string, release?: string):
   if (!versionOfTag(ctx.config.tag, tag)) {
     throw new MarqueeError('usage', `${tag} isn't a release tag: tags here look like ${ctx.config.tag}.`);
   }
-  const line = lineOfTag(ctx, tag);
+  const line = lineOf(ctx, tag);
   const environment = environmentOf(ctx.config, ring, line);
   const live = liveIn(ctx, environment);
   const production = productionOf(ctx);
@@ -101,22 +122,14 @@ export function promotionPlan(ctx: Context, ringName: string, release?: string):
   const says = [
     `Marquee reads ${ctx.record.where}.`,
     last
-      ? `${named} runs ${production.tag ?? 'nothing yet'}${production.source === 'deployment' || production.tag === null ? '' : ` (read from the latest ${production.source === 'release' ? 'Release' : 'version tag'}: no Deployment records it)`}.`
+      ? productionSays(ctx, named)
       : `${named} runs ${live?.ref ?? 'nothing yet'}; production runs ${production.tag ?? 'nothing yet'}.`,
     `The release: ${tag}, from ${line}.`,
   ];
   const refusals: Refusal[] = [];
   if (!ctx.git.exists(tag))
     refusals.push({ gate: 'release', says: `${tag} isn't tagged yet: a release makes it first.` });
-  if (ring.after !== null) {
-    const before = ringNamed(ctx, ring.after);
-    const there = liveIn(ctx, environmentOf(ctx.config, before, line));
-    if (there?.ref !== tag)
-      refusals.push({
-        gate: 'after',
-        says: `${tag} isn't running in ${before.name}, which ${ring.name} comes after.`,
-      });
-  }
+  refusals.push(...orderRefusals(ctx, ring, tag, line));
   const approval = approvalRefusals(ctx, ring);
   refusals.push(...approval.refusals);
   if (approval.says) says.push(approval.says);

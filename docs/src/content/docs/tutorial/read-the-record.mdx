@@ -1,6 +1,6 @@
 ---
 title: Read the record
-description: 'Tutorial unit 1: give a small library a marquee.yaml, read what runs in production from a record, and plan its next release without changing anything.'
+description: 'Tutorial unit 1: give a small library a marquee.yaml, read what runs in production from a record, and plan its release without changing anything.'
 type: tutorial
 sidebar:
   label: '1. Read the record'
@@ -9,8 +9,8 @@ sidebar:
 
 import { Steps } from '@astrojs/starlight/components';
 
-In this unit, you give a small library a `marquee.yaml`, read what production runs from a record, and plan the next
-release. Nothing reaches GitHub: the record is one JSON file, which is also how Marquee's own tests run.
+In this unit, you give a small library a `marquee.yaml`, read what production runs from a record, and plan its first
+release into production. Nothing reaches GitHub: the record is one JSON file, which is also how Marquee's own tests run.
 
 ## Before you begin
 
@@ -63,9 +63,21 @@ release. Nothing reaches GitHub: the record is one JSON file, which is also how 
 
    ```console title="Terminal"
    $ pnpm exec marquee plan production --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   production runs v1.0.0 (read from the highest version tag on main: no Deployment records it).
+   The release: v1.0.0, from main.
+
+    1. Publish v1.0.0's tarball to npm under the dist-tag latest
+       npm publish acme-lib-1.0.0.tgz --tag latest --access public
+       Skipped: the NPM_PUBLISH switch is off.
+    2. Record v1.0.0 in production
+       POST repos/<repository>/deployments (environment production, ref v1.0.0, task marquee:promote), then its status: success
+
+   Nothing was done. Run again with --yes to do it.
    ```
 
-   The plan lists each step with the command it runs or the API call it makes, ending with the Deployment that records
-   it. Steps behind a switch that is off, such as publishing to npm, say so. Nothing was done: `plan` never acts.
+   The plan lists each step with the command it runs or the API call it makes, ending with the Deployment that would
+   record `v1.0.0` in production. A step behind a switch that is off, such as publishing to npm, says so. `plan`
+   never acts: in 0.1.0, nothing does.
 
 </Steps>

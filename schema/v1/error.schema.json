@@ -23,8 +23,8 @@
       "required": ["code", "says"],
       "properties": {
         "code": {
-          "enum": ["usage", "config", "refused", "failed"],
-          "description": "`usage` and `config` exit 2; `refused` and `failed` exit 1."
+          "enum": ["usage", "config", "record", "refused", "failed"],
+          "description": "`usage`, `config` and `record` (the record can't be read: no `gh`, no access, a broken file) exit 2; `refused` and `failed` exit 1."
         },
         "says": {
           "type": "string",

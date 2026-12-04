@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validatorFor } from '../src/config/schema.ts';
+import { spawnRunner } from '../src/shell.ts';
 import { VERSION } from '../src/version.ts';
-import { cli, packageJson, repo, type Repo } from './helpers.ts';
+import type { Runner } from '../src/shell.ts';
+import { cli, EMPTY, packageJson, repo, type Repo } from './helpers.ts';
 
 const repos: Repo[] = [];
 afterEach(() => repos.splice(0).forEach((each) => each.remove()));
@@ -19,7 +21,7 @@ function valid(schema: string, text: string): unknown {
 function library(
   config = 'units:\n  package: { kind: npm }\n  docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: lib.example.com }\n',
 ): Repo {
-  const lib = repo({ 'package.json': packageJson('1.2.0'), 'marquee.yaml': config });
+  const lib = repo({ 'package.json': packageJson('1.2.0'), 'marquee.yaml': config, 'record.json': EMPTY });
   repos.push(lib);
   return lib;
 }
@@ -59,7 +61,83 @@ describe('marquee', () => {
   });
 });
 
+describe('errors', () => {
+  it('says a missing version file in plain words, with exit 2', () => {
+    const lib = library();
+    lib.git('rm', '-q', 'package.json');
+    const said = cli(lib.dir, ['status', '--json', '--record', 'file:record.json']);
+    expect(said.code).toBe(2);
+    expect(valid('error', said.out)).toMatchObject({
+      error: { code: 'config', says: expect.stringMatching(/^There is no version file at .*package.json/) },
+    });
+  });
+
+  it('says a missing file record in plain words, with exit 2', () => {
+    const lib = library();
+    const said = cli(lib.dir, ['status', '--record', 'file:nope.json']);
+    expect(said).toMatchObject({
+      code: 2,
+      err: expect.stringMatching(/^There is no record at .*nope.json. Start one with/),
+    });
+  });
+
+  it('turns anything unexpected into a failed error, as JSON too', () => {
+    const lib = library();
+    const broken: Runner = () => {
+      throw new Error('the runner broke');
+    };
+    const said = cli(lib.dir, ['status', '--json', '--record', 'file:record.json'], {}, broken);
+    expect(said.code).toBe(1);
+    expect(valid('error', said.out)).toMatchObject({
+      error: { code: 'failed', says: expect.stringContaining('the runner broke. This is a bug in Marquee') },
+    });
+  });
+
+  it("prints one command's help", () => {
+    expect(cli('.', ['status', '--help']).out).toMatch(/^Usage: marquee status/);
+    expect(cli('.', ['help', 'plan']).out).toMatch(/^Usage: marquee plan <ring>/);
+  });
+});
+
 describe('marquee status', () => {
+  it('reads the record on GitHub through gh', () => {
+    const lib = library();
+    lib.git('tag', '-a', 'v1.2.0', '-m', 'v1.2.0');
+    const asked: string[] = [];
+    const gh: Runner = (program, args, options) => {
+      if (program !== 'gh') return spawnRunner(program, args, options);
+      const path = args[args.indexOf('-X') + 2]!;
+      asked.push(path);
+      const answers: Record<string, unknown> = {
+        'repos/acme/lib/deployments?environment=production&per_page=30': [
+          {
+            id: 31,
+            environment: 'production',
+            ref: 'v1.2.0',
+            task: 'marquee:promote',
+            payload: {},
+            created_at: '2026-12-02T10:00:00Z',
+            creator: { login: 'owner' },
+          },
+        ],
+        'repos/acme/lib/deployments/31/statuses?per_page=1': [{ state: 'success' }],
+      };
+      return path in answers
+        ? { status: 0, stdout: JSON.stringify(answers[path]), stderr: '' }
+        : { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
+    };
+    const said = cli(lib.dir, ['status', '--json'], { GITHUB_REPOSITORY: 'acme/lib' }, gh);
+    expect(said.code).toBe(0);
+    expect(valid('status', said.out)).toMatchObject({
+      record: 'acme/lib on GitHub',
+      production: { tag: 'v1.2.0', source: 'deployment', deployment: '31' },
+    });
+    expect(asked).toEqual([
+      'repos/acme/lib/deployments?environment=production&per_page=30',
+      'repos/acme/lib/deployments/31/statuses?per_page=1',
+    ]);
+  });
+
   it('says what runs in each ring and where production came from', () => {
     const lib = library();
     lib.git('tag', '-a', 'v1.2.0', '-m', 'v1.2.0');
@@ -172,6 +250,67 @@ describe('marquee plan', () => {
     const said = cli(lib.dir, ['plan', 'production', '--record', 'file:record.json']);
     expect(said).toMatchObject({ code: 0 });
     expect(said.out).toContain('v1.2.0 already runs in production.\n\nThere is nothing to do.');
+  });
+
+  it('lets a line release skip the rings before the first hotfix ring, and only those', () => {
+    const app = library(
+      "lines: { release: 'release/{major}.{minor}' }\nrings:\n  staging: {}\n  beta: { after: staging, hotfix: true }\n  production: { after: beta }\n",
+    );
+    app.git('tag', '-a', 'v1.2.0', '-m', 'v1.2.0');
+    app.git('switch', '-q', '-c', 'release/1.2');
+    app.commit('Fix', { 'package.json': packageJson('1.2.1') });
+    app.git('tag', '-a', 'v1.2.1', '-m', 'v1.2.1');
+    app.git('switch', '-q', 'main');
+    const staging = cli(app.dir, [
+      'plan',
+      'staging',
+      '--release',
+      'v1.2.1',
+      '--json',
+      '--record',
+      'file:record.json',
+    ]);
+    expect(valid('plan', staging.out)).toMatchObject({
+      refusals: [
+        { gate: 'after', says: 'v1.2.1 is from release/1.2, so it skips staging: it enters beta first.' },
+      ],
+    });
+    const beta = cli(app.dir, [
+      'plan',
+      'beta',
+      '--release',
+      'v1.2.1',
+      '--json',
+      '--record',
+      'file:record.json',
+    ]);
+    expect(valid('plan', beta.out)).toMatchObject({
+      outcome: 'planned',
+      facts: { line: 'release/1.2' },
+      refusals: [],
+    });
+    const production = cli(app.dir, [
+      'plan',
+      'production',
+      '--release',
+      'v1.2.1',
+      '--json',
+      '--record',
+      'file:record.json',
+    ]);
+    expect(valid('plan', production.out)).toMatchObject({
+      refusals: [{ gate: 'after', says: "v1.2.1 isn't running in beta, which production comes after." }],
+    });
+  });
+
+  it('compares approvers without case', () => {
+    const app = library('rings:\n  production: { approvers: [Acme-Owner] }\n');
+    app.git('tag', '-a', 'v1.2.0', '-m', 'v1.2.0');
+    const said = cli(app.dir, ['plan', 'production', '--record', 'file:record.json'], {
+      GITHUB_ACTOR: 'acme-owner',
+    });
+    expect(said.code).toBe(0);
+    expect(said.out).toContain('Approval: @acme-owner, one of @Acme-Owner.');
   });
 
   it('refuses a ring that is not there', () => {

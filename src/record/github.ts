@@ -58,6 +58,7 @@ export class GitHubRecord implements RecordStore {
   readonly where: string;
   readonly repository: string;
   private readonly run: Runner;
+  private readonly found = new Map<string, readonly Deployment[]>();
 
   constructor(repository: string, run: Runner) {
     this.repository = repository;
@@ -65,20 +66,30 @@ export class GitHubRecord implements RecordStore {
     this.run = run;
   }
 
-  private api(path: string, method = 'GET', body?: unknown): unknown {
+  private api(path: string, options: { method?: string; body?: unknown; missing?: 'none' } = {}): unknown {
+    const method = options.method ?? 'GET';
     const args = ['api', '-H', 'Accept: application/vnd.github+json', '-X', method, path];
+    const body = options.body;
     const ran = this.run('gh', body === undefined ? args : [...args, '--input', '-'], {
       input: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (ran.status !== 0) {
-      if (/HTTP 404/.test(ran.stderr)) return null;
+    if (ran.status === 127) {
       throw new MarqueeError(
-        'failed',
-        `gh api ${method} ${path} failed: ${ran.stderr.trim() || ran.stdout.trim()}`,
+        'record',
+        "gh isn't installed: Marquee reads GitHub through the GitHub CLI. Install it and run `gh auth login`, or use --record file:<path>.",
       );
     }
+    if (ran.status !== 0) {
+      const said = ran.stderr.trim() || ran.stdout.trim();
+      if (/HTTP 404/.test(said) && options.missing === 'none') return null;
+      const code = method === 'GET' ? 'record' : 'failed';
+      const hint = /HTTP (401|403|404)/.test(said)
+        ? ` Check that ${this.repository} is the repository's name, and that \`gh auth status\` shows access to it.`
+        : '';
+      throw new MarqueeError(code, `gh api ${method} ${path} failed: ${said}.${hint}`);
+    }
     const parsed = parseJson(ran.stdout);
-    if (!parsed.ok) throw new MarqueeError('failed', `gh api ${path} answered no JSON: ${parsed.why}`);
+    if (!parsed.ok) throw new MarqueeError('record', `gh api ${path} answered no JSON: ${parsed.why}`);
     return parsed.value;
   }
 
@@ -88,7 +99,7 @@ export class GitHubRecord implements RecordStore {
   }
 
   latestRelease(): Release | null {
-    const found = this.api(`repos/${this.repository}/releases/latest`);
+    const found = this.api(`repos/${this.repository}/releases/latest`, { missing: 'none' });
     return found === null ? null : releaseOf(found as ApiRelease);
   }
 
@@ -99,32 +110,45 @@ export class GitHubRecord implements RecordStore {
   }
 
   deployments(environment: string): readonly Deployment[] {
+    const cached = this.found.get(environment);
+    if (cached) return cached;
     const query = `environment=${encodeURIComponent(environment)}&per_page=30`;
     const found = this.api(`repos/${this.repository}/deployments?${query}`);
-    if (!Array.isArray(found)) return [];
-    return (found as ApiDeployment[]).map((api) => ({
-      id: String(api.id),
-      environment: api.environment,
-      ref: api.ref,
-      task: api.task,
-      payload: payloadOf(api.payload),
-      createdAt: api.created_at,
-      creator: api.creator?.login ?? null,
-      state: this.stateOf(api.id),
-    }));
+    const list = (Array.isArray(found) ? (found as ApiDeployment[]) : []).map((api) => {
+      let state: DeploymentState | undefined;
+      const deployment = {
+        id: String(api.id),
+        environment: api.environment,
+        ref: api.ref,
+        task: api.task,
+        payload: payloadOf(api.payload),
+        createdAt: api.created_at,
+        creator: api.creator?.login ?? null,
+      };
+      return Object.defineProperty(deployment, 'state', {
+        enumerable: true,
+        get: () => (state ??= this.stateOf(api.id)),
+      }) as Deployment;
+    });
+    this.found.set(environment, list);
+    return list;
   }
 
   createDeployment(deployment: NewDeployment): Deployment {
-    const made = this.api(`repos/${this.repository}/deployments`, 'POST', {
-      ref: deployment.ref,
-      task: deployment.task,
-      environment: deployment.environment,
-      payload: deployment.payload,
-      description: deployment.description,
-      auto_merge: false,
-      required_contexts: [],
-      production_environment: deployment.production,
-      transient_environment: false,
+    this.found.delete(deployment.environment);
+    const made = this.api(`repos/${this.repository}/deployments`, {
+      method: 'POST',
+      body: {
+        ref: deployment.ref,
+        task: deployment.task,
+        environment: deployment.environment,
+        payload: deployment.payload,
+        description: deployment.description,
+        auto_merge: false,
+        required_contexts: [],
+        production_environment: deployment.production,
+        transient_environment: false,
+      },
     }) as ApiDeployment | null;
     if (!made || typeof made.id !== 'number') {
       throw new MarqueeError(
@@ -145,10 +169,10 @@ export class GitHubRecord implements RecordStore {
   }
 
   setDeploymentState(id: string, state: DeploymentState, description: string): void {
-    this.api(`repos/${this.repository}/deployments/${id}/statuses`, 'POST', {
-      state,
-      description,
-      auto_inactive: true,
+    this.found.clear();
+    this.api(`repos/${this.repository}/deployments/${id}/statuses`, {
+      method: 'POST',
+      body: { state, description, auto_inactive: true },
     });
   }
 }

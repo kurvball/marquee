@@ -46,6 +46,12 @@ export class Git {
     );
   }
 
+  currentBranch(): string | null {
+    const ran = this.run('git', ['branch', '--show-current'], { cwd: this.root });
+    const name = ran.status === 0 ? ran.stdout.trim() : '';
+    return name === '' ? null : name;
+  }
+
   localBranches(): string[] {
     return this.lines(['for-each-ref', '--format=%(refname:strip=2)', 'refs/heads']);
   }

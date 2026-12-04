@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { main } from '../src/cli.ts';
 import type { Env } from '../src/context.ts';
+import type { Runner } from '../src/shell.ts';
 
 export interface Repo {
   readonly dir: string;
@@ -50,7 +51,7 @@ export interface Said {
   readonly err: string;
 }
 
-export function cli(dir: string, args: string[], env: Env = {}): Said {
+export function cli(dir: string, args: string[], env: Env = {}, run?: Runner): Said {
   let out = '';
   let err = '';
   const code = main(args, {
@@ -63,6 +64,9 @@ export function cli(dir: string, args: string[], env: Env = {}): Said {
       err += text;
     },
     now: () => new Date('2026-12-03T12:00:00Z'),
+    ...(run && { run }),
   });
   return { code, out, err };
 }
+
+export const EMPTY = '{ "v": 1, "releases": [], "deployments": [] }\n';

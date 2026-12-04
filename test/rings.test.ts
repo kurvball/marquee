@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { contextFor } from '../src/context.ts';
 import { openLines, productionOf } from '../src/rings.ts';
-import { packageJson, repo, type Repo } from './helpers.ts';
+import { EMPTY, packageJson, repo, type Repo } from './helpers.ts';
 
 const repos: Repo[] = [];
 afterEach(() => repos.splice(0).forEach((each) => each.remove()));
@@ -92,16 +92,91 @@ describe('production per line', () => {
       tag: 'v1.0.0',
       source: 'release',
     });
+    writeFileSync(join(lib.dir, 'none.json'), EMPTY);
     expect(productionOf(contextFor({ cwd: lib.dir, record: 'file:none.json', env: {} }))).toMatchObject({
       tag: 'v2.0.0',
       source: 'tag',
     });
-    const empty = repo({ 'package.json': packageJson('0.1.0'), 'marquee.yaml': '' });
+    const empty = repo({ 'package.json': packageJson('0.1.0'), 'marquee.yaml': '', 'none.json': EMPTY });
     repos.push(empty);
     expect(productionOf(contextFor({ cwd: empty.dir, record: 'file:none.json', env: {} }))).toMatchObject({
       tag: null,
       source: 'none',
     });
+  });
+
+  it("takes the newest Release on main, not a line's newer one", () => {
+    const lib = library();
+    writeFileSync(
+      join(lib.dir, 'record.json'),
+      JSON.stringify({
+        v: 1,
+        deployments: [],
+        releases: [
+          {
+            tag: 'v2.0.0',
+            draft: false,
+            prerelease: false,
+            createdAt: '2026-12-01T00:00:00Z',
+            publishedAt: '2026-12-01T00:00:00Z',
+            assets: [],
+          },
+          {
+            tag: 'v1.0.1',
+            draft: false,
+            prerelease: false,
+            createdAt: '2026-12-02T00:00:00Z',
+            publishedAt: '2026-12-02T00:00:00Z',
+            assets: [],
+          },
+        ],
+      }),
+    );
+    const ctx = contextFor({ cwd: lib.dir, record: 'file:record.json', env: {} });
+    expect(productionOf(ctx)).toMatchObject({ tag: 'v2.0.0', source: 'release' });
+  });
+
+  it("reads only Marquee's own Deployments of release tags, and only a successful one", () => {
+    const lib = library();
+    writeFileSync(
+      join(lib.dir, 'record.json'),
+      JSON.stringify({
+        v: 1,
+        releases: [],
+        deployments: [
+          deployment(1, 'production', 'v1.0.0', '2026-12-01T00:00:00Z'),
+          { ...deployment(2, 'production', 'main', '2026-12-02T00:00:00Z'), task: 'deploy' },
+          deployment(3, 'production', 'v2.0.0', '2026-12-03T00:00:00Z', 'failure'),
+          deployment(4, 'production', 'v2.0.0', '2026-12-04T00:00:00Z', 'in_progress'),
+        ],
+      }),
+    );
+    expect(productionOf(contextFor({ cwd: lib.dir, record: 'file:record.json', env: {} }))).toMatchObject({
+      tag: 'v1.0.0',
+      deployment: '1',
+    });
+  });
+
+  it('reads a tag template other than v{version}, and a line that exists only locally beside an origin', () => {
+    const lib = repo({
+      'package.json': packageJson('1.0.0'),
+      'marquee.yaml': "tag: 'lib@{version}'\nlines:\n  release: release/{major}.x\n",
+      'record.json': EMPTY,
+    });
+    repos.push(lib);
+    lib.git('tag', '-a', 'lib@1.0.0', '-m', 'x');
+    lib.git('tag', '-a', 'v9.9.9', '-m', 'not a release here');
+    const origin = repo();
+    repos.push(origin);
+    lib.git('clone', '-q', '--bare', lib.dir, join(origin.dir, 'origin.git'));
+    lib.git('remote', 'add', 'origin', join(origin.dir, 'origin.git'));
+    lib.git('fetch', '-q', 'origin');
+    lib.git('branch', 'release/1.x');
+    const ctx = contextFor({ cwd: lib.dir, record: 'file:record.json', env: {} });
+    expect(productionOf(ctx)).toMatchObject({ tag: 'lib@1.0.0', source: 'tag' });
+    expect(openLines(ctx).map((line) => [line.name, line.ref, line.latest])).toEqual([
+      ['release/1.x', 'refs/heads/release/1.x', 'lib@1.0.0'],
+    ]);
   });
 
   it('says a line no ring runs, and an app ring per environment', () => {
@@ -129,7 +204,7 @@ describe('production per line', () => {
         ref: 'refs/heads/release/0.4',
         latest: 'v0.4.2',
         environment: null,
-        runsIn: ['staging'],
+        runsIn: [],
       },
     ]);
   });

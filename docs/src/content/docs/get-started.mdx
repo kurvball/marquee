@@ -15,6 +15,14 @@ GitHub CLI (`gh`) signed in to the repository it reads. Install it as a dev depe
 
 <PackageManagerTabs dev add={release} />
 
+While Marquee's repository is private, only people with access to it can download that file. Download it with `gh`
+first, then install the file:
+
+```sh title="Terminal"
+gh release download --repo kurvball/marquee --pattern '*.tgz'
+pnpm add -D ./kurvball-marquee-*.tgz
+```
+
 Run it through your package manager, never as a bare `npx marquee`: npm's unscoped `marquee` is another package.
 
 <PackageManagerTabs exec="marquee status" />

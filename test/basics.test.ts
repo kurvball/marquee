@@ -67,6 +67,9 @@ describe('arguments', () => {
       '--release takes a value.',
     );
     expect(() => parseArgs(['--json=yes'], [], ['json'])).toThrow('--json takes no value.');
+    expect(() => parseArgs(['-x'], [], [])).toThrow(
+      "marquee's options start with two dashes: -x isn't one of them.",
+    );
   });
 });
 
@@ -129,6 +132,24 @@ describe('a plan', () => {
     expect(done).toEqual([]);
     expect(carried.outcome).toBe('refused');
     expect(textOf(carried)).toContain('Refused:\n  approval: @x is not an approver.');
+  });
+
+  it('skips a step whose switch is off, and refuses a step that can do nothing', () => {
+    const skipping: Plan = {
+      ...plan(),
+      steps: [{ piece: 'npm', does: 'Publish', skip: 'the NPM_PUBLISH switch is off' }],
+    };
+    const carried = carryOut(skipping, true);
+    expect(carried.outcome).toBe('done');
+    expect(carried.steps[0]).toMatchObject({
+      done: false,
+      skipped: true,
+      note: 'Skipped: the NPM_PUBLISH switch is off.',
+    });
+    expect(textOf(carried)).toContain(' 1. Publish  (skipped)');
+    const empty = carryOut({ ...plan(), steps: [{ piece: 'x', does: 'Nothing' }] }, true);
+    expect(empty.outcome).toBe('failed');
+    expect(empty.error).toBe('Step 1 failed: "Nothing" has nothing it can do in this version.');
   });
 
   it('stops at a failing step and runs nothing after it', () => {

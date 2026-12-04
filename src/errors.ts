@@ -1,4 +1,4 @@
-export type ErrorCode = 'usage' | 'config' | 'refused' | 'failed';
+export type ErrorCode = 'usage' | 'config' | 'record' | 'refused' | 'failed';
 
 export class MarqueeError extends Error {
   readonly code: ErrorCode;
@@ -10,4 +10,5 @@ export class MarqueeError extends Error {
   }
 }
 
-export const exitCodeOf = (code: ErrorCode): number => (code === 'usage' || code === 'config' ? 2 : 1);
+export const exitCodeOf = (code: ErrorCode): number =>
+  code === 'usage' || code === 'config' || code === 'record' ? 2 : 1;

@@ -40,7 +40,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: 'status',
     synopsis: 'marquee status [--json] [--config <file>] [--record <github|file:path>]',
     says: 'Says what runs in each ring, which release production runs and where Marquee read it, and the open release lines. It reads, and changes nothing.',
-    exits: "0, or 2 when the config or the record can't be read.",
+    exits: "0, or 2 when the config or the record can't be read: no gh, no access, or a broken file record.",
     since: '0.1.0',
     options: COMMON_OPTIONS,
     example: 'marquee status',
@@ -81,13 +81,25 @@ export const COMMANDS: readonly CommandSpec[] = [
 
 export function helpText(): string {
   const lines = [
-    'Marquee releases a project through the rings it chooses. Every command prints its plan; a command that changes',
-    'anything acts only with --yes.',
+    'Marquee releases a project through the rings it chooses. Every command prints its plan, and changes nothing',
+    'without --yes. In this version, status and plan only read.',
     '',
     'Usage:',
     ...COMMANDS.map((command) => `  ${command.synopsis}`),
     '',
-    'Docs: https://marquee.kurvball.ca',
+    'marquee <command> --help says more about one command. Docs: https://marquee.kurvball.ca',
   ];
+  return `${lines.join('\n')}\n`;
+}
+
+export function commandHelp(name: string): string {
+  const command = COMMANDS.find((each) => each.name === name);
+  if (!command) return helpText();
+  const label = (option: OptionSpec): string => `${option.flag}${option.value ? ` ${option.value}` : ''}`;
+  const width = Math.max(0, ...command.options.map((option) => label(option).length));
+  const options = command.options.map((option) => `  ${label(option).padEnd(width)}  ${option.says}`);
+  const lines = [`Usage: ${command.synopsis}`, '', command.says];
+  if (options.length > 0) lines.push('', 'Options:', ...options);
+  lines.push('', `It exits with ${command.exits}`);
   return `${lines.join('\n')}\n`;
 }

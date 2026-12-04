@@ -9,7 +9,7 @@ import { exitCodeOf, MarqueeError } from './errors.ts';
 import { printed } from './json.ts';
 import { carryOut, exitOf, jsonOf, textOf } from './plan.ts';
 import type { Runner } from './shell.ts';
-import { helpText } from './usage.ts';
+import { commandHelp, helpText } from './usage.ts';
 import { VERSION } from './version.ts';
 
 export interface Io {
@@ -27,7 +27,11 @@ const COMMON_FLAGS = ['json'];
 function dispatch(argv: readonly string[], io: Io): number {
   const [command, ...rest] = argv;
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
-    io.out(helpText());
+    io.out(rest[0] === undefined ? helpText() : commandHelp(rest[0]));
+    return 0;
+  }
+  if (rest.includes('--help') || rest.includes('-h')) {
+    io.out(commandHelp(command));
     return 0;
   }
   if (command === '--version' || command === '-v') {
@@ -75,8 +79,16 @@ function dispatch(argv: readonly string[], io: Io): number {
 export function main(argv: readonly string[], io: Io): number {
   try {
     return dispatch(argv, io);
-  } catch (error) {
-    if (!(error instanceof MarqueeError)) throw error;
+  } catch (caught) {
+    const error =
+      caught instanceof MarqueeError
+        ? caught
+        : new MarqueeError(
+            'failed',
+            `Marquee stopped on something it didn't expect: ${caught instanceof Error ? caught.message : String(caught)}. This is a bug in Marquee; please report it with the command you ran.`,
+          );
+    if (!(caught instanceof MarqueeError) && io.env.MARQUEE_DEBUG && caught instanceof Error)
+      io.err(`${caught.stack}\n`);
     if (argv.includes('--json'))
       io.out(printed({ v: 1, ok: false, error: { code: error.code, says: error.message } }));
     else io.err(`${error.message}\n`);

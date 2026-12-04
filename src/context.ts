@@ -77,23 +77,33 @@ export function contextFor(options: ContextOptions): Context {
   return { config, git, record, run, env, now, repository };
 }
 
-export function versionNow(
-  config: Config,
-  read: (path: string) => string | null = (path) => readFileSync(path, 'utf8'),
-): Version {
+function readOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+export function versionNow(config: Config, read: (path: string) => string | null = readOrNull): Version {
   const file = join(config.root, config.versionFile);
   const text = read(file);
-  const parsed = text === null ? null : parseJson(text);
-  const value = parsed && parsed.ok && isObject(parsed.value) ? parsed.value.version : undefined;
+  if (text === null) {
+    throw new MarqueeError(
+      'config',
+      `There is no version file at ${file}. Marquee reads \`version-file\` (${config.versionFile} unless marquee.yaml says otherwise) beside marquee.yaml.`,
+    );
+  }
+  const parsed = parseJson(text);
+  const value = parsed.ok && isObject(parsed.value) ? parsed.value.version : undefined;
   const version = typeof value === 'string' ? parseVersion(value) : null;
-  if (!version)
-    throw new MarqueeError('config', `${config.versionFile} has no \`version\` Marquee can read as X.Y.Z.`);
+  if (!version) throw new MarqueeError('config', `${file} has no \`version\` Marquee can read as X.Y.Z.`);
   return version;
 }
 
-export function packageName(ctx: { readonly config: Config }): string {
-  const text = readFileSync(join(ctx.config.root, ctx.config.versionFile), 'utf8');
-  const parsed = parseJson(text);
+export function packageName(ctx: { readonly config: Config }, dir = '.'): string {
+  const text = readOrNull(join(ctx.config.root, dir, dir === '.' ? ctx.config.versionFile : 'package.json'));
+  const parsed = parseJson(text ?? '');
   const name = parsed.ok && isObject(parsed.value) ? parsed.value.name : undefined;
   return typeof name === 'string' ? name : 'package';
 }

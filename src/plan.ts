@@ -9,6 +9,7 @@ export interface Step {
   readonly shell?: string;
   readonly call?: string;
   readonly note?: string;
+  readonly skip?: string;
   readonly act?: () => string | undefined;
 }
 
@@ -35,6 +36,7 @@ export interface StepReport {
   readonly call?: string;
   readonly note?: string;
   readonly done: boolean;
+  readonly skipped?: boolean;
   readonly result?: string;
 }
 
@@ -53,14 +55,16 @@ const commandOf = (step: Step): string | undefined =>
 
 function reportOf(step: Step, n: number, done: boolean, result?: string): StepReport {
   const run = commandOf(step);
+  const note = step.note ?? (step.skip !== undefined ? `Skipped: ${step.skip}.` : undefined);
   return {
     n,
     piece: step.piece,
     does: step.does,
     ...(run !== undefined && { run }),
     ...(step.call !== undefined && { call: step.call }),
-    ...(step.note !== undefined && { note: step.note }),
+    ...(note !== undefined && { note }),
     done,
+    ...(step.skip !== undefined && { skipped: true }),
     ...(result !== undefined && { result }),
   };
 }
@@ -73,9 +77,14 @@ export function carryOut(plan: Plan, yes: boolean): Carried {
   if (!yes) return { ...base, outcome: 'planned', steps: planned };
   const reports: StepReport[] = [];
   for (const [i, step] of plan.steps.entries()) {
+    if (step.skip !== undefined) {
+      reports.push(reportOf(step, i + 1, false));
+      continue;
+    }
     try {
-      const result = step.act ? step.act() : undefined;
-      reports.push(reportOf(step, i + 1, true, result));
+      if (!step.act)
+        throw new MarqueeError('failed', `"${step.does}" has nothing it can do in this version.`);
+      reports.push(reportOf(step, i + 1, true, step.act()));
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       reports.push(reportOf(step, i + 1, false), ...planned.slice(i + 1));
@@ -94,7 +103,12 @@ export function textOf(carried: Carried): string {
     if (lines.length > 0) lines.push('');
     const width = String(carried.steps.length).length;
     for (const step of carried.steps) {
-      lines.push(`${String(step.n).padStart(width + 1)}. ${step.does}${step.done ? '  (done)' : ''}`);
+      const mark = step.done
+        ? '  (done)'
+        : carried.outcome !== 'planned' && step.skipped
+          ? '  (skipped)'
+          : '';
+      lines.push(`${String(step.n).padStart(width + 1)}. ${step.does}${mark}`);
       const indent = ' '.repeat(width + 3);
       if (step.run !== undefined) lines.push(`${indent}${step.run}`);
       if (step.call !== undefined) lines.push(`${indent}${step.call}`);

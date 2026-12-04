@@ -20,4 +20,5 @@ forbid:
     why: The library passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.
 ```
 
-Marquee's own `marquee.yaml`, at the root of its repository, is this file with its reserved names added.
+Marquee's own `marquee.yaml`, at the root of its repository, starts from this file, and adds its reserved names, its
+changelog's format command and the folders whose "Added in" a release fills in.

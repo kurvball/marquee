@@ -17,11 +17,13 @@ Marquee's commands and its config use five words. Each one names a thing you can
 ## Rings, not stages
 
 A release moves through rings in order, and a ring holds servers and desktop channels together. The word "stage" is
-left to [Rehearse](https://github.com/kurvball/rehearse), which uses it for its review page.
+left to Rehearse, Kurvball's tool for comparing a change with what production runs, which uses it for its review
+page.
 
 ## Plan first
 
 Every command builds a plan: a numbered list of steps, each with the exact command it runs or the API call it makes.
-It prints the plan and acts only when you add `--yes`, and then it runs those same steps, in that order. Gates that
+It prints the plan and acts only when you add `--yes`, and then it runs those same steps, in that order. In 0.1.0,
+`status` and `plan` only read; the commands that act arrive from 0.2.0. Gates that
 only read, such as whether you may approve, are checked while planning, so a plan that would be refused says so before
 anything happens.

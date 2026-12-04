@@ -16,6 +16,9 @@ export function parseArgs(
   const values = new Map<string, string>();
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
+    if (/^-[^-]/.test(arg)) {
+      throw new MarqueeError('usage', `marquee's options start with two dashes: ${arg} isn't one of them.`);
+    }
     if (!arg.startsWith('--') || arg === '--') {
       positional.push(arg);
       continue;

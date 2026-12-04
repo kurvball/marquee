@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileRecord } from '../src/record/file.ts';
 import { GitHubRecord } from '../src/record/github.ts';
@@ -15,10 +15,16 @@ const fresh = (): string => {
   return join(folder, 'record.json');
 };
 
+const started = (): string => {
+  const path = fresh();
+  writeFileSync(path, '{ "v": 1, "releases": [], "deployments": [] }');
+  return path;
+};
+
 describe('the file record', () => {
   it('records Deployments, newest first, and makes the older live one inactive', () => {
     let clock = Date.parse('2026-12-01T00:00:00Z');
-    const record = new FileRecord(fresh(), () => new Date((clock += 60_000)));
+    const record = new FileRecord(started(), () => new Date((clock += 60_000)));
     const first = record.createDeployment({
       environment: 'production',
       ref: 'v1.0.0',
@@ -49,7 +55,7 @@ describe('the file record', () => {
   });
 
   it('keeps what it records in its file', () => {
-    const path = fresh();
+    const path = started();
     new FileRecord(path).createDeployment({
       environment: 'production',
       ref: 'v1.0.0',
@@ -67,8 +73,44 @@ describe('the file record', () => {
 
   it('takes the newest published Release as the latest', () => {
     const path = fresh();
-    const record = new FileRecord(path);
-    expect(record.latestRelease()).toBeNull();
+    writeFileSync(
+      path,
+      JSON.stringify({
+        v: 1,
+        deployments: [],
+        releases: [
+          {
+            tag: 'v1.1.0',
+            draft: true,
+            prerelease: false,
+            createdAt: '2026-12-03T00:00:00Z',
+            publishedAt: null,
+            assets: [],
+          },
+          {
+            tag: 'v1.0.0',
+            draft: false,
+            prerelease: false,
+            createdAt: '2026-12-01T00:00:00Z',
+            publishedAt: '2026-12-01T00:00:00Z',
+            assets: [],
+          },
+        ],
+      }),
+    );
+    expect(new FileRecord(path).latestRelease()?.tag).toBe('v1.0.0');
+  });
+
+  it('refuses a record that is missing, a folder, not JSON, or not a record', () => {
+    const path = fresh();
+    expect(() => new FileRecord(path)).toThrow(/There is no record at .*record.json. Start one with/);
+    expect(() => new FileRecord(dirname(path))).toThrow('is a folder; a file record is one JSON file.');
+    writeFileSync(path, '{');
+    expect(() => new FileRecord(path)).toThrow(/isn't JSON/);
+    writeFileSync(path, '{"v": 1, "releases": "x", "deployments": [{"id": "1"}]}');
+    expect(() => new FileRecord(path)).toThrow(
+      /isn't a Marquee file record:\n- `releases` should be a list.\n- `deployments\[0\]` needs `environment`./,
+    );
   });
 });
 
