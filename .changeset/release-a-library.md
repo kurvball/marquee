@@ -1,5 +1,0 @@
----
-'@kurvball/marquee': minor
----
-
-Marquee releases a library, and releases itself. `marquee check` runs the gates for a moment (the built-in `names`, `changeset` and `forbid` gates, and any command that answers in JSON); `marquee names` is the private-names guard, its hashes in `marquee.yaml`; `marquee version` runs Changesets' version step, places and dates the changelog section, stamps "unreleased" with the version, and keeps `main` above every open line by raising one waiting changeset to minor. `marquee release` runs the release gates, builds each unit once at the tag (or keeps it when none of its paths changed), writes `manifest.json`, `SHA256SUMS`, `told.json` and its diff, tags, creates the GitHub Release, publishes to npm while `NPM_PUBLISH` is on, and records a Deployment, leaving out every step already done. `marquee docs` puts the docs site together from Release assets, with each older major at `/v<major>/`. Three reusable workflows call these commands: `marquee-checks.yml`, `marquee-release.yml` and `marquee-docs.yml`.
