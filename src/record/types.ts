@@ -37,10 +37,22 @@ export interface NewDeployment {
   readonly production: boolean;
 }
 
+export interface NewRelease {
+  readonly tag: string;
+  readonly notes: string;
+  readonly files: readonly string[];
+  readonly latest: boolean;
+  readonly draft: boolean;
+}
+
 export interface RecordStore {
   readonly where: string;
   releases(): readonly Release[];
   latestRelease(): Release | null;
+  release(tag: string): Release | null;
+  createRelease(release: NewRelease): Release;
+  asset(tag: string, name: string): string | null;
+  download(tag: string, name: string, folder: string): string | null;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;
   setDeploymentState(id: string, state: DeploymentState, description: string): void;

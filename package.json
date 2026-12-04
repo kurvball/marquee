@@ -48,16 +48,14 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=1",
-    "lint": "node scripts/private-names.ts && node scripts/no-baseline.ts && prettier --check . && oxlint --deny-warnings src scripts test docs/scripts && ashlar check",
+    "lint": "node src/cli.ts check --at pr --only names,forbid && prettier --check . && oxlint --deny-warnings src scripts test docs/scripts && ashlar check",
     "format": "prettier --write .",
     "smoke": "node scripts/smoke.ts",
     "prepack": "pnpm build",
     "docs:build": "pnpm --filter marquee-docs build",
     "docs:dev": "pnpm --filter marquee-docs dev",
     "docs:preview": "pnpm --filter marquee-docs preview",
-    "changeset": "changeset",
-    "release:version": "changeset version && node scripts/changelog.ts && prettier --write CHANGELOG.md package.json",
-    "release:publish": "node scripts/release.ts"
+    "changeset": "changeset"
   },
   "dependencies": {
     "ajv": "8.20.0",

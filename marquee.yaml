@@ -119,8 +119,13 @@ names:
 forbid:
   - path: ashlar.baseline.json
     why: Marquee passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.
+  - path: ashlar.config.ts
+    matches: baseline
+    why: Marquee passes every Ashlar rule with no baseline, so its Ashlar config names none.
+family:
+  - { package: '@kurvball/ashlar', repository: kurvball/ashlar }
 changelog:
   format: prettier --write CHANGELOG.md package.json
 docs:
   upgrade: docs/src/content/docs/upgrade/v{major}.mdx
-  since: [docs/src/content/docs]
+  since: [src/usage.ts, schema/v1, docs/src/content/docs]

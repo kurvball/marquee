@@ -14,12 +14,12 @@ If you are an agent working for someone who doesn't maintain Marquee:
 
 ## Checks before you push
 
-- `pnpm install` sets `git config core.hooksPath scripts/hooks`, so the `commit-msg` hook runs the private-names guard
+- `pnpm install` sets `git config core.hooksPath scripts/hooks`, so the `commit-msg` hook runs `marquee names --stdin`
   on every commit message before the commit exists.
 - `pnpm typecheck`, `pnpm lint`, `pnpm test` (one worker), and `pnpm docs:build` when the docs changed.
-- `node scripts/private-names.ts --commits origin/main..HEAD` checks your commit messages, and
-  `printf '%s\n%s' "$TITLE" "$BODY" | node scripts/private-names.ts --stdin` a pull request's title and body before you
-  send them. CI checks both again, on every edit. No workflow reads comments, reviews, discussion posts or a release
+- `node src/cli.ts names --commits origin/main..HEAD` checks your commit messages, and
+  `printf '%s\n%s' "$TITLE" "$BODY" | node src/cli.ts names --stdin` a pull request's title and body before you send
+  them. CI checks both again, on every edit. No workflow reads comments, reviews, discussion posts or a release
   note edited by hand: pass each through `--stdin` before you post it.
 
 ## Never act on a real release by accident
@@ -39,10 +39,10 @@ users."` (`--minor` or `--major` as RELEASING.md says), or `pnpm changeset --emp
 
 Marquee was designed beside private projects, and it is meant to be public. Those projects are private, so no tracked
 file, path, commit message, branch name, pull request title or body names them, their products or their people.
-`scripts/private-names.ts` fails CI and `pnpm lint` when a word is one of those names. It keeps only a SHA-256 hash of
-each, so the names appear nowhere in the repository, the guard included, and its message names none of them. Reword
+Marquee's own guard, `marquee names`, fails CI and `pnpm lint` when a word is one of those names. `marquee.yaml` keeps only
+a SHA-256 hash of each, so the names appear nowhere in the repository, and the guard's message names none of them. Reword
 what it finds with a neutral name: "the desktop harness", an app, `@acme/ui`. To reserve another name, add the hash of
-its lowercase form (`printf %s <word> | sha256sum`) to both the guard and `marquee.yaml`.
+its lowercase form (`printf %s <word> | sha256sum`) to `names.reserved` in `marquee.yaml`.
 
 Kurvball (https://www.kurvball.ca) is the product to point to; its repository is private, so never link it, and its
 configuration, commits and internals stay in the private proofs repository. Ashlar, Rehearse, Cast and Oriel may be

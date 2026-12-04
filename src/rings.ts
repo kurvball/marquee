@@ -62,7 +62,7 @@ export function lineOf(ctx: Context, tag: string): string {
   const version = versionOfTag(ctx.config.tag, tag);
   const named = version ? lineFor(template, version) : null;
   if (!ctx.git.exists(tag)) {
-    const current = ctx.git.currentBranch();
+    const current = ctx.git.currentBranch() ?? ctx.env.GITHUB_REF_NAME ?? null;
     if (current !== null && current === named && branches.some((branch) => branch.name === current))
       return current;
     return main;

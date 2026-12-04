@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { loadConfig } from './config/load.ts';
 import type { Config } from './config/types.ts';
 import { MarqueeError } from './errors.ts';
@@ -9,7 +9,7 @@ import { FileRecord } from './record/file.ts';
 import { GitHubRecord } from './record/github.ts';
 import type { RecordStore } from './record/types.ts';
 import { parseVersion, type Version } from './semver.ts';
-import { type Runner, spawnRunner } from './shell.ts';
+import { type Ran, type Runner, spawnRunner } from './shell.ts';
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -67,14 +67,20 @@ export function contextFor(options: ContextOptions): Context {
   const config = loadConfig(options.cwd, options.config);
   const git = new Git(config.root, run);
   const repository = repositoryOf(config, env, git);
-  const record = recordFor(
-    options.record ?? env.MARQUEE_RECORD ?? 'github',
-    options.cwd,
-    repository,
+  let record: RecordStore | undefined;
+  const choice = options.record ?? env.MARQUEE_RECORD ?? 'github';
+  return {
+    config,
+    git,
     run,
+    env,
     now,
-  );
-  return { config, git, record, run, env, now, repository };
+    repository,
+    get record(): RecordStore {
+      record ??= recordFor(choice, options.cwd, repository, run, now);
+      return record;
+    },
+  };
 }
 
 function readOrNull(path: string): string | null {
@@ -106,4 +112,34 @@ export function packageName(ctx: { readonly config: Config }, dir = '.'): string
   const parsed = parseJson(text ?? '');
   const name = parsed.ok && isObject(parsed.value) ? parsed.value.name : undefined;
   return typeof name === 'string' ? name : 'package';
+}
+
+export function onRecord(ctx: { readonly record: RecordStore }, onGitHub: string, inFile: string): string {
+  return ctx.record instanceof FileRecord ? `${ctx.record.path}: ${inFile}` : onGitHub;
+}
+
+export const WITHHELD: readonly string[] = [
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'NODE_AUTH_TOKEN',
+  'NPM_TOKEN',
+  'ACTIONS_RUNTIME_TOKEN',
+  'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+  'ACTIONS_ID_TOKEN_REQUEST_URL',
+  'MARQUEE_SECRETS',
+];
+
+export const withheld = (): Record<string, undefined> =>
+  Object.fromEntries(WITHHELD.map((name) => [name, undefined]));
+
+export function distTagFor(config: Config, line: string, major: number): string {
+  return line === config.lines.main ? 'latest' : `release-${major}.x`;
+}
+
+export function runCommand(ctx: Context, command: string, env: Readonly<Record<string, string>> = {}): Ran {
+  const bin = join(ctx.config.root, 'node_modules', '.bin');
+  return ctx.run('sh', ['-c', command], {
+    cwd: ctx.config.root,
+    env: { ...withheld(), ...env, PATH: `${bin}${delimiter}${ctx.env.PATH ?? process.env.PATH ?? ''}` },
+  });
 }

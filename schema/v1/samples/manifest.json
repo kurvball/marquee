@@ -42,7 +42,7 @@
     {
       "gate": "rehearse",
       "ok": true,
-      "asset": "gates/rehearse.json"
+      "asset": "gate-rehearse.json"
     }
   ]
 }

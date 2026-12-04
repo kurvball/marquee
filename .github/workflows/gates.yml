@@ -1,0 +1,22 @@
+name: Gates
+
+on:
+  push:
+    branches: [main, 'release/*']
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gates:
+    name: Gates
+    uses: ./.github/workflows/marquee-checks.yml
+    with:
+      marquee: node src/cli.ts

@@ -10,9 +10,9 @@ and every record lives on GitHub.
 
 ## Status
 
-Marquee is being built in phases toward 1.0.0, as [docs/plans/v1.md](docs/plans/v1.md) says. 0.1.0 reads the record
-and plans: `marquee status` says what runs in each ring and which release production runs, and `marquee plan` says,
-step by step, what moving a release into a ring would do.
+Marquee is being built in phases toward 1.0.0, as [docs/plans/v1.md](docs/plans/v1.md) says. It reads the record and
+plans (`status`, `plan`), runs the gates (`check`, `names`), and releases a library (`version`, `release`, `docs`):
+built once at the tag, recorded on GitHub, and Marquee releases itself this way.
 
 ## An example
 

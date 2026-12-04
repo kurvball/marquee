@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changelogSection, tidyChangelog } from './changelog.ts';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { distTagOf, recordRelease } from './release.ts';
+import { changelogSection, tidyChangelog } from '../src/pieces/changelog.ts';
 
 const KEPT = [
   '# Changelog',
@@ -118,27 +114,6 @@ describe('the changelog after changeset version', () => {
     );
     expect(changelogSection(tidied, '1.0.0')).toBe('- The first release.');
     expect(changelogSection(tidied, '0.9.0')).toBeNull();
-  });
-});
-
-describe('what the release tells the Changesets action', () => {
-  it('writes a git-tag event for a release, and an empty file when there was none', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'marquee-release-test-'));
-    recordRelease(join(folder, 'none.jsonl'), '@kurvball/marquee', null);
-    expect(readFileSync(join(folder, 'none.jsonl'), 'utf8')).toBe('');
-    recordRelease(join(folder, 'one.jsonl'), '@kurvball/marquee', 'v1.0.2');
-    expect(JSON.parse(readFileSync(join(folder, 'one.jsonl'), 'utf8'))).toEqual({
-      type: 'git-tag',
-      tag: 'v1.0.2',
-      packageName: '@kurvball/marquee',
-    });
-  });
-});
-
-describe("a release's npm dist-tag", () => {
-  it('is latest from main, and a name npm can’t read as a version range from a release branch', () => {
-    expect(distTagOf('main', '1.2.0')).toBe('latest');
-    expect(distTagOf('release/1.x', '1.0.3')).toBe('release-1.x');
   });
 });
 

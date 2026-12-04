@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { guard, hashOf, piecesOf, placesIn } from './private-names.ts';
+import { guard, hashOf, piecesOf, placesIn } from '../src/pieces/names.ts';
 
 const RESERVED = new Set([hashOf('quokka')]);
 const folders: string[] = [];
@@ -182,15 +182,27 @@ describe('the private-names guard', () => {
     const { root } = repository();
     const message = join(root, 'MESSAGE');
     writeFileSync(message, 'A quokka commit\n');
-    const hook = join(import.meta.dirname, 'hooks', 'commit-msg');
+    const top = join(import.meta.dirname, '..');
+    const hook = join(top, 'scripts', 'hooks', 'commit-msg');
     const run = () =>
       execFileSync(hook, [message], {
-        cwd: import.meta.dirname,
-        env: { ...process.env, PRIVATE_NAMES_EXTRA_HASHES: hashOf('quokka') },
+        cwd: top,
+        env: { ...process.env, MARQUEE_NAMES_EXTRA: hashOf('quokka') },
         stdio: 'pipe',
       });
     expect(run).toThrow();
     writeFileSync(message, 'A clean commit\n');
     expect(run).not.toThrow();
+  });
+});
+
+describe('a range git does not know', () => {
+  it('is a usage error that says what to give instead', () => {
+    const { root } = repository();
+    expect(guard(['--commits', 'HEAD~40..HEAD'], { root, reserved: RESERVED })).toEqual({
+      code: 2,
+      out: '',
+      err: "git can't read the commits in HEAD~40..HEAD: give a range it knows, such as origin/main..HEAD.\n",
+    });
   });
 });

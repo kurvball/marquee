@@ -1,7 +1,18 @@
 import { MarqueeError } from '../errors.ts';
 import { isObject, type JsonObject, parseJson } from '../json.ts';
 import type { Runner } from '../shell.ts';
-import type { Asset, Deployment, DeploymentState, NewDeployment, RecordStore, Release } from './types.ts';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  Asset,
+  Deployment,
+  DeploymentState,
+  NewDeployment,
+  NewRelease,
+  RecordStore,
+  Release,
+} from './types.ts';
 
 interface ApiRelease {
   tag_name: string;
@@ -101,6 +112,83 @@ export class GitHubRecord implements RecordStore {
   latestRelease(): Release | null {
     const found = this.api(`repos/${this.repository}/releases/latest`, { missing: 'none' });
     return found === null ? null : releaseOf(found as ApiRelease);
+  }
+
+  release(tag: string): Release | null {
+    const found = this.api(`repos/${this.repository}/releases/tags/${encodeURIComponent(tag)}`, {
+      missing: 'none',
+    });
+    if (found !== null) return releaseOf(found as ApiRelease);
+    return this.releases().find((release) => release.draft && release.tag === tag) ?? null;
+  }
+
+  private gh(args: readonly string[], what: string): string {
+    const ran = this.run('gh', args);
+    if (ran.status !== 0)
+      throw new MarqueeError('failed', `${what} failed: ${(ran.stderr || ran.stdout).trim()}`);
+    return ran.stdout;
+  }
+
+  createRelease(release: NewRelease): Release {
+    const work = mkdtempSync(join(tmpdir(), 'marquee-notes-'));
+    try {
+      const notes = join(work, 'notes.md');
+      writeFileSync(notes, `${release.notes}\n`);
+      this.gh(
+        [
+          'release',
+          'create',
+          release.tag,
+          ...release.files,
+          '--repo',
+          this.repository,
+          '--title',
+          release.tag,
+          '--notes-file',
+          notes,
+          '--verify-tag',
+          `--latest=${release.latest}`,
+          ...(release.draft ? ['--draft'] : []),
+        ],
+        `gh release create ${release.tag}`,
+      );
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+    const made = this.release(release.tag);
+    if (!made) throw new MarqueeError('failed', `GitHub shows no Release ${release.tag} after creating it.`);
+    return made;
+  }
+
+  asset(tag: string, name: string): string | null {
+    const ran = this.run('gh', [
+      'release',
+      'download',
+      tag,
+      '--repo',
+      this.repository,
+      '--pattern',
+      name,
+      '--output',
+      '-',
+    ]);
+    return ran.status === 0 ? ran.stdout : null;
+  }
+
+  download(tag: string, name: string, folder: string): string | null {
+    const ran = this.run('gh', [
+      'release',
+      'download',
+      tag,
+      '--repo',
+      this.repository,
+      '--pattern',
+      name,
+      '--dir',
+      folder,
+      '--clobber',
+    ]);
+    return ran.status === 0 ? join(folder, name) : null;
   }
 
   private stateOf(id: number): DeploymentState {

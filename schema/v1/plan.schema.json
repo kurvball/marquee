@@ -14,7 +14,7 @@
     },
     "command": {
       "type": "string",
-      "description": "The command that planned, such as `plan`."
+      "description": "The command that planned: `plan`, `version`, `release` or `docs`."
     },
     "ok": {
       "type": "boolean",
@@ -52,6 +52,44 @@
         "production": {
           "type": ["string", "null"],
           "description": "Production's tag, or null."
+        },
+        "version": {
+          "type": "string",
+          "description": "The version the version file holds.",
+          "x-added-in": "unreleased"
+        },
+        "next": {
+          "type": "string",
+          "description": "For version: the version the waiting changesets make.",
+          "x-added-in": "unreleased"
+        },
+        "raised": {
+          "type": "string",
+          "description": "For version: the changeset raised to minor so main stays above every line.",
+          "x-added-in": "unreleased"
+        },
+        "state": {
+          "enum": ["none", "here", "elsewhere"],
+          "description": "For release: whether the tag doesn't exist, exists on this line, or exists on another.",
+          "x-added-in": "unreleased"
+        },
+        "previous": {
+          "type": ["string", "null"],
+          "description": "For release: the release before it on the same line, or null.",
+          "x-added-in": "unreleased"
+        },
+        "site": {
+          "type": "string",
+          "description": "For docs: the folder the site is put together in.",
+          "x-added-in": "unreleased"
+        },
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For docs: each path of the site and the release that serves it.",
+          "x-added-in": "unreleased"
         }
       }
     },

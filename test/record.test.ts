@@ -235,3 +235,92 @@ describe('the GitHub record', () => {
     );
   });
 });
+
+describe('the GitHub record writes', () => {
+  it('creates a Release with gh, its notes in a file, latest or not, and reads it back', () => {
+    const calls: string[][] = [];
+    const notes: string[] = [];
+    const gh: Runner = (program, args) => {
+      calls.push([program, ...args]);
+      if (args[0] === 'release' && args[1] === 'create') {
+        notes.push(readFileSync(args[args.indexOf('--notes-file') + 1]!, 'utf8'));
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'release' && args[1] === 'download')
+        return { status: 0, stdout: '{"v": 1}', stderr: '' };
+      return {
+        status: 0,
+        stdout: JSON.stringify({
+          tag_name: 'v1.0.0',
+          draft: true,
+          prerelease: false,
+          created_at: 'c',
+          published_at: null,
+          assets: [],
+        }),
+        stderr: '',
+      };
+    };
+    const record = new GitHubRecord('acme/lib', gh);
+    const made = record.createRelease({
+      tag: 'v1.0.0',
+      notes: '- A fix.',
+      files: ['/x/a.tgz'],
+      latest: false,
+      draft: true,
+    });
+    expect(made.tag).toBe('v1.0.0');
+    expect(calls[0]!.slice(0, 10)).toEqual([
+      'gh',
+      'release',
+      'create',
+      'v1.0.0',
+      '/x/a.tgz',
+      '--repo',
+      'acme/lib',
+      '--title',
+      'v1.0.0',
+      '--notes-file',
+    ]);
+    expect(calls[0]!.slice(11)).toEqual(['--verify-tag', '--latest=false', '--draft']);
+    expect(notes).toEqual(['- A fix.\n']);
+    expect(record.asset('v1.0.0', 'told.json')).toBe('{"v": 1}');
+    expect(record.download('v1.0.0', 'a.tgz', '/w')).toBe('/w/a.tgz');
+    expect(calls.at(-1)).toEqual([
+      'gh',
+      'release',
+      'download',
+      'v1.0.0',
+      '--repo',
+      'acme/lib',
+      '--pattern',
+      'a.tgz',
+      '--dir',
+      '/w',
+      '--clobber',
+    ]);
+  });
+
+  it("finds a draft Release, which GitHub doesn't give by its tag", () => {
+    const gh: Runner = (_program, args) => {
+      const path = args[args.indexOf('-X') + 2]!;
+      if (path.includes('/releases/tags/'))
+        return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' };
+      return {
+        status: 0,
+        stdout: JSON.stringify([
+          {
+            tag_name: 'v2.0.0',
+            draft: true,
+            prerelease: false,
+            created_at: 'c',
+            published_at: null,
+            assets: [],
+          },
+        ]),
+        stderr: '',
+      };
+    };
+    expect(new GitHubRecord('acme/app', gh).release('v2.0.0')).toMatchObject({ tag: 'v2.0.0', draft: true });
+  });
+});
