@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import {
   type ClientRequest,
   createServer,
@@ -108,9 +108,10 @@ export async function updateFrom(feed: Feed, install: Install, download = false)
     return {
       available: result.isUpdateAvailable,
       offered: result.updateInfo.version,
-      downloaded: files[0] ?? null,
+      downloaded: files[0] === undefined ? null : readFileSync(files[0], 'utf8'),
     };
   } finally {
+    rmSync(dir, { recursive: true, force: true });
     process.env.APPIMAGE = was.appimage ?? '';
     process.env.TEST_UPDATER_ARCH = was.arch ?? '';
     if (was.appimage === undefined) delete process.env.APPIMAGE;

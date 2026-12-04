@@ -32,6 +32,10 @@ on:
         type: string
         default: ''
 
+concurrency:
+  group: marquee-feed-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   rollback:
     name: Roll ${{ inputs.ring }} back
@@ -53,12 +57,10 @@ jobs:
         if: inputs.feed-pull != ''
         run: ${{ inputs.feed-pull }}
       - name: Take the ring back, pause its channels, and record it
-        run: $MARQUEE rollback "$RING" --yes
+        run: ${{ inputs.marquee }} rollback "$RING" --yes
         env:
-          MARQUEE: ${{ inputs.marquee }}
           GH_TOKEN: ${{ github.token }}
           MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
-          MARQUEE_SECRETS: ${{ toJSON(secrets) }}
           RING: ${{ inputs.ring }}
       - name: Publish the feed again
         if: inputs.feed-push != ''

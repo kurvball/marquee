@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { bump, feed, fixture as desktopFixture, run } from './fixture.ts';
-import type { Repo } from './helpers.ts';
+import { configFrom } from '../src/config/load.ts';
+import { applyMove } from '../src/pieces/feed.ts';
+import { bump, feed, fixture as desktopFixture, OWNER, run } from './fixture.ts';
+import { cli, type Repo } from './helpers.ts';
 
 const repos: Repo[] = [];
 afterEach(() => repos.splice(0).forEach((each) => each.remove()));
@@ -69,7 +70,7 @@ describe('desktop channels on the fixture app', () => {
     });
   });
 
-  it("refuses to roll a ring back to a release whose servers wouldn't accept the desktop its channels offer", () => {
+  it("rolls a ring back when the older servers accept what its channels offer, and refuses when they don't", () => {
     const app = fixture();
     app.commit('The servers take 1.0.0 and later', {
       'marquee.yaml': `${readFileSync(join(app.dir, 'marquee.yaml'), 'utf8')}desktop-minimum: 1.0.0\n`,
@@ -79,10 +80,117 @@ describe('desktop channels on the fixture app', () => {
     bump(app, '1.1.0', 'A feature.');
     run(app, ['release', '--yes']);
     run(app, ['promote', 'v1.1.0', 'beta', '--yes']);
-    expect(run(app, ['rollback', 'beta']).refusals).toContainEqual({
-      gate: 'range',
-      says: "beta offers app 1.1.0 on linux-x64, which v1.0.0's servers don't accept: they take 1.0.0 up to 1.0.0. Ship a fix forward instead.",
+    expect(run(app, ['rollback', 'beta']).refusals).toEqual([]);
+    const file = join(app.dir, 'feed', 'beta-linux.yml');
+    app.write('feed/beta-linux.yml', readFileSync(file, 'utf8').replace('version: 1.1.0', 'version: 0.9.0'));
+    expect(run(app, ['rollback', 'beta']).refusals).toEqual([
+      {
+        gate: 'range',
+        says: "beta offers app 0.9.0 on linux-x64, which v1.0.0's servers don't accept (they need 1.0.0 or later): ship a fix forward instead.",
+      },
+    ]);
+  });
+
+  it('finishes a staged rollout, does nothing once the feed matches, and never lets a channel fall behind', () => {
+    const app = fixture();
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'beta', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'stable', '--rollout', '20', '--yes'], OWNER);
+    expect(feed(app, 'latest-linux.yml').stagingPercentage).toBe(20);
+    expect(run(app, ['promote', 'v1.0.0', 'stable', '--yes'], OWNER)).toMatchObject({ outcome: 'done' });
+    expect(feed(app, 'latest-linux.yml')).not.toHaveProperty('stagingPercentage');
+    const again = cli(app.dir, ['promote', 'v1.0.0', 'stable', '--record', 'file:record.json'], {
+      ...OWNER,
+      GITHUB_REPOSITORY: 'acme/fixture',
     });
+    expect(again.out).toContain('v1.0.0 already runs in stable, and its channels offer it as asked.');
+    bump(app, '1.1.0', 'A feature.');
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'beta', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'stable', '--yes'], OWNER);
+    expect(run(app, ['promote', 'v1.0.0', 'beta']).refusals).toContainEqual({
+      gate: 'channels',
+      says: 'latest offers 1.1.0 on linux-x64, newer than 1.0.0, so beta would fall behind it.',
+    });
+  });
+
+  it('keeps a line release from replacing a newer one, and lets it pass a ring that runs newer', () => {
+    const app = fixture();
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'beta', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'stable', '--yes'], OWNER);
+    app.git('branch', 'release/1.0');
+    bump(app, '1.1.0', 'A feature.');
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'beta', '--yes']);
+    app.git('switch', '-q', 'release/1.0');
+    bump(app, '1.0.1', 'A fix.');
+    run(app, ['release', '--yes']);
+    expect(run(app, ['promote', 'v1.0.1', 'beta']).refusals).toEqual([
+      {
+        gate: 'after',
+        says: "beta runs v1.1.0, newer than v1.0.1 from release/1.0: a line's release never replaces a newer one.",
+      },
+    ]);
+    expect(run(app, ['promote', 'v1.0.1', 'stable', '--yes'], OWNER)).toMatchObject({ outcome: 'done' });
+    expect([feed(app, 'beta-linux.yml').version, feed(app, 'latest-linux.yml').version]).toEqual([
+      '1.1.0',
+      '1.0.1',
+    ]);
+  });
+
+  it('refuses a promotion into a ring with approvers when nobody it can name runs it, and rolls back only once', () => {
+    const app = fixture();
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.0.0', 'beta', '--yes']);
+    expect(run(app, ['promote', 'v1.0.0', 'stable', '--yes']).refusals).toEqual([
+      {
+        gate: 'approval',
+        says: 'Nobody Marquee can name runs this, and stable takes only @acme-owner: run it where GITHUB_ACTOR or your gh login says who you are.',
+      },
+    ]);
+    expect(
+      run(app, ['promote', 'v1.0.0', 'stable', '--yes'], {
+        GITHUB_ACTOR: 'acme-owner',
+        GITHUB_TRIGGERING_ACTOR: 'someone',
+      }).refusals[0]!.says,
+    ).toBe("@someone isn't one of stable's approvers (@acme-owner).");
+    run(app, ['promote', 'v1.0.0', 'stable', '--yes'], OWNER);
+    bump(app, '1.1.0', 'A feature.');
+    run(app, ['release', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'beta', '--yes']);
+    run(app, ['promote', 'v1.1.0', 'stable', '--yes'], OWNER);
+    expect(run(app, ['rollback', 'stable', '--yes'], OWNER)).toMatchObject({ outcome: 'done' });
+    const twice = cli(app.dir, ['rollback', 'stable', '--record', 'file:record.json'], OWNER);
+    expect(twice.out).toContain('No earlier release ran in stable: there is nothing to roll back to.');
+  });
+
+  it('refuses two targets that would share a channel file, and a feed file naming an installer that is not there', () => {
+    expect(() =>
+      configFrom('marquee.yaml', {
+        units: {
+          app: {
+            kind: 'electron',
+            identities: ['prod'],
+            targets: ['macos-arm64', 'macos-x64'],
+            build: 'x',
+            out: 'out',
+          },
+        },
+      }),
+    ).toThrow('`units.app.targets` has macos-arm64 and macos-x64, which would share <channel>-mac.yml');
+    const app = fixture();
+    app.write(
+      'built/latest-linux.yml',
+      'version: 1.0.0\nfiles:\n  - url: gone.AppImage\n    sha512: x\n    size: 1\npath: gone.AppImage\nsha512: x\nreleaseDate: now\n',
+    );
+    expect(() =>
+      applyMove(
+        join(app.dir, 'feed'),
+        { channel: 'beta', target: 'linux-x64', from: null, to: '1.0.0', percent: null },
+        join(app.dir, 'built'),
+      ),
+    ).toThrow("latest-linux.yml names gone.AppImage, which linux-x64's files don't hold.");
   });
 
   it('moves the same bytes from beta to stable, keeps beta no lower than stable, rolls out, and pauses on rollback', () => {
@@ -150,6 +258,5 @@ describe('desktop channels on the fixture app', () => {
       '1.0.1',
       '1.0.1',
     ]);
-    execFileSync('true');
   });
 });

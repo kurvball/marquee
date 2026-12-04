@@ -40,6 +40,10 @@ on:
         type: string
         default: ''
 
+concurrency:
+  group: marquee-feed-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   promote:
     name: Promote ${{ inputs.release }} to ${{ inputs.ring }}
@@ -61,12 +65,10 @@ jobs:
         if: inputs.feed-pull != ''
         run: ${{ inputs.feed-pull }}
       - name: Move the release into the ring, and record it
-        run: $MARQUEE promote "$RELEASE" "$RING" --yes ${ROLLOUT:+--rollout "$ROLLOUT"}
+        run: ${{ inputs.marquee }} promote "$RELEASE" "$RING" --yes ${ROLLOUT:+--rollout "$ROLLOUT"}
         env:
-          MARQUEE: ${{ inputs.marquee }}
           GH_TOKEN: ${{ github.token }}
           MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
-          MARQUEE_SECRETS: ${{ toJSON(secrets) }}
           RELEASE: ${{ inputs.release }}
           RING: ${{ inputs.ring }}
           ROLLOUT: ${{ inputs.rollout }}

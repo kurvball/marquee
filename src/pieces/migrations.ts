@@ -16,8 +16,9 @@ export interface Migration {
 }
 
 const CONTRACT: readonly RegExp[] = [
-  /^drop (table|column|index|view|materialized view|function|procedure|type|schema|trigger|policy|sequence|extension)\b/,
-  /^alter table .* drop (column|constraint)\b/,
+  /^drop (table|column|view|materialized view|function|procedure|type|schema|trigger|sequence|extension)\b/,
+  /^drop index\b/,
+  /^alter table \S+ drop (column\b|(?!constraint\b)(?!default\b)\S+$)/,
   /^alter table .* rename\b/,
   /^alter table .* alter (column )?\S+ (type|set data type|set not null)\b/,
   /^alter (type|view|function|sequence|schema) .* rename\b/,
@@ -25,42 +26,57 @@ const CONTRACT: readonly RegExp[] = [
 ];
 
 const EXPAND: readonly RegExp[] = [
-  /^create (unique )?index\b/,
-  /^create (table|sequence|type|schema|view|materialized view|function|procedure|trigger|policy|extension)\b/,
-  /^alter table \S+ add (column )?(if not exists )?\S+ [^;]*$/,
-  /^alter table .* add constraint .* not valid$/,
-  /^alter table .* enable row level security$/,
+  /^create index\b/,
+  /^create (table|sequence|type|schema|view|materialized view|function|procedure|extension|role)\b/,
+  /^alter table \S+ add (column )?(if not exists )?(?!constraint\b|primary\b|unique\b|foreign\b|check\b|exclude\b)\S+ [^;]*$/,
+  /^alter table \S+ add constraint .* not valid$/,
+  /^alter table \S+ drop constraint\b/,
+  /^alter table \S+ alter (column )?\S+ drop not null$/,
+  /^alter table \S+ alter (column )?\S+ set default\b/,
+  /^alter table \S+ validate constraint\b/,
   /^grant\b/,
   /^comment on\b/,
   /^insert into\b/,
   /^select\b/,
-  /^set\b/,
+  /^(set|reset)\b/,
+  /^lock table\b/,
   /^begin$|^commit$/,
 ];
 
-function statementsOf(sql: string): { statements: string[]; bodies: boolean } {
-  let bodies = false;
-  const plain = sql
+const CREATED =
+  /^create (?:or replace )?(?:unique )?(?:table|view|materialized view|function|procedure|type|schema|sequence|role)(?: if not exists)? ([a-z0-9_."]+)/;
+
+const TARGET =
+  /^(?:alter (?:table|function|procedure|view|sequence|type|schema)(?: if exists)? ([a-z0-9_."]+)|(?:grant|revoke) .*? on all (?:tables|functions|procedures|sequences|routines) in schema ([a-z0-9_."]+)|(?:grant|revoke) .*? on (?:table |function |procedure |schema |sequence |type )?([a-z0-9_."]+)|create (?:policy|trigger|constraint trigger) \S+ (?:.*? )?on ([a-z0-9_."]+)|create unique index (?:concurrently )?(?:if not exists )?\S+ on (?:only )?([a-z0-9_."]+)|comment on \S+ ([a-z0-9_."]+))/;
+
+const nameOf = (raw: string): string => raw.replaceAll('"', '').replace(/\(.*$/, '');
+
+function statementsOf(sql: string): string[] {
+  return sql
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/--[^\n]*/g, ' ')
-    .replace(/(\$[A-Za-z_]*\$)[\s\S]*?\1/g, () => {
-      bodies = true;
-      return ' $body$ ';
-    });
-  const statements = plain
+    .replace(/(\$[A-Za-z_]*\$)[\s\S]*?\1/g, ' $body$ ')
     .split(';')
     .map((each) => each.replace(/\s+/g, ' ').trim().toLowerCase())
     .filter(Boolean);
-  return { statements, bodies };
 }
 
 export function classify(sql: string): { kind: Kind; why: string } {
-  const { statements } = statementsOf(sql);
+  const created = new Set<string>();
+  const statements = statementsOf(sql);
   let unknown: string | null = null;
   for (const statement of statements) {
     const short = statement.length > 80 ? `${statement.slice(0, 77)}…` : statement;
+    const made = CREATED.exec(statement);
+    const target = TARGET.exec(statement);
+    const name = target ? nameOf(target.slice(1).find(Boolean) ?? '') : null;
+    if (name !== null && created.has(name)) continue;
     if (CONTRACT.some((pattern) => pattern.test(statement)))
       return { kind: 'contract', why: `it runs \`${short}\`` };
+    if (made && !/^create or replace\b/.test(statement)) {
+      created.add(nameOf(made[1]!));
+      continue;
+    }
     if (
       /^alter table \S+ add (column )?(if not exists )?\S+ .*not null/.test(statement) &&
       !/ default /.test(statement)

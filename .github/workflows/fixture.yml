@@ -8,6 +8,7 @@ on:
       - src/pieces/desktop.ts
       - .github/workflows/fixture.yml
       - .github/workflows/marquee-desktop.yml
+      - src/pieces/feed.ts
 
 jobs:
   fixture:
@@ -20,7 +21,10 @@ jobs:
       unit: app
       targets: '[{ "target": "linux-x64", "runs-on": "ubuntu-24.04" }, { "target": "linux-arm64", "runs-on": "ubuntu-24.04-arm" }]'
       environment: ''
-      marquee: node ${{ github.workspace }}/src/cli.ts
+      marquee: node $GITHUB_WORKSPACE/src/cli.ts
       prepare: examples/desktop/scripts/hosted.sh "$GITHUB_WORKSPACE/fixture"
       working-directory: fixture
       record: file:record.json
+      after: >-
+        node $GITHUB_WORKSPACE/src/cli.ts promote v1.0.0 beta --yes --record file:record.json &&
+        node scripts/read-feed.mjs feed beta 1.0.0

@@ -43,6 +43,10 @@ on:
         description: Marquee's --record, such as file:record.json for a proof; empty for the repository's GitHub record.
         type: string
         default: ''
+      after:
+        description: A command the seal job runs after the release, from the working directory, such as a proof's promotion.
+        type: string
+        default: ''
 
 jobs:
   plan:
@@ -73,11 +77,15 @@ jobs:
       - name: Plan the release
         id: plan
         run: |
-          $MARQUEE release --json ${RECORD:+--record "$RECORD"} > plan.json || true
-          node -e 'const r = require("./plan.json"); if (!Array.isArray(r.steps)) { console.error(r.error ?? "Marquee planned nothing."); process.exit(1); }'
+          ${{ inputs.marquee }} release --json ${RECORD:+--record "$RECORD"} > plan.json || true
+          node -e '
+            const r = require("./plan.json");
+            if (!Array.isArray(r.steps)) { console.error(r.error?.says ?? "Marquee planned nothing."); process.exit(1); }
+            const refused = (r.refusals ?? []).filter((each) => each.gate !== "custody");
+            for (const each of refused) console.error(`${each.gate}: ${each.says}`);
+            process.exit(refused.length > 0 ? 1 : 0);'
           echo "go=$(node -p 'require("./plan.json").steps.length > 0')" >> "$GITHUB_OUTPUT"
         env:
-          MARQUEE: ${{ inputs.marquee }}
           RECORD: ${{ inputs.record }}
           GH_TOKEN: ${{ github.token }}
 
@@ -112,9 +120,8 @@ jobs:
         working-directory: .
         run: ${{ inputs.prepare }}
       - name: Build and sign this target, once, at the tag
-        run: $MARQUEE build "$UNIT" --identity "$IDENTITY" --target "$TARGET" --yes ${RECORD:+--record "$RECORD"}
+        run: ${{ inputs.marquee }} build "$UNIT" --identity "$IDENTITY" --target "$TARGET" --yes ${RECORD:+--record "$RECORD"}
         env:
-          MARQUEE: ${{ inputs.marquee }}
           UNIT: ${{ inputs.unit }}
           IDENTITY: ${{ inputs.identity }}
           TARGET: ${{ matrix.target }}
@@ -132,7 +139,6 @@ jobs:
     name: Seal the release
     needs: build
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
     permissions:
       contents: write
       deployments: write
@@ -163,13 +169,13 @@ jobs:
           merge-multiple: true
           path: ${{ inputs.working-directory }}/.marquee/parts
       - name: Release what the runners built, with its manifest
-        run: $MARQUEE release --yes ${RECORD:+--record "$RECORD"}
+        run: ${{ inputs.marquee }} release --yes ${RECORD:+--record "$RECORD"}
         env:
-          MARQUEE: ${{ inputs.marquee }}
           RECORD: ${{ inputs.record }}
           GH_TOKEN: ${{ github.token }}
-          MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
-          MARQUEE_SECRETS: ${{ toJSON(secrets) }}
+      - name: After the release
+        if: inputs.after != ''
+        run: ${{ inputs.after }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marquee-release

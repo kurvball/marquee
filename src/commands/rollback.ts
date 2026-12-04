@@ -4,10 +4,10 @@ import { type Context, distTagFor, onRecord, packageName, runCommand } from '../
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
-import { environmentOf, isRelease, lineOf } from '../rings.ts';
-import { compareVersions, formatVersion, parseVersion, versionOfTag } from '../semver.ts';
+import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
+import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
 import { shown } from '../shell.ts';
-import { actorOf, approvalRefusals, manifestOfRelease, ringNamed } from './plan.ts';
+import { actorOf, approvalRefusals, desktopVersionOf, manifestOfRelease, ringNamed } from './plan.ts';
 
 export function rollbackPlan(ctx: Context, ringName: string): Plan {
   const ring = ringNamed(ctx, ringName);
@@ -25,9 +25,17 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
       'refused',
       `${environment} runs nothing Marquee recorded, so there is nothing to roll back.`,
     );
+  const leftBehind = new Set(
+    history
+      .filter((each) => each.task === 'marquee:rollback' && typeof each.payload.from === 'string')
+      .map((each) => each.payload.from as string),
+  );
   const previous =
     history.find(
-      (each) => each.ref !== current.ref && (each.state === 'success' || each.state === 'inactive'),
+      (each) =>
+        each.ref !== current.ref &&
+        !leftBehind.has(each.ref) &&
+        (each.state === 'success' || each.state === 'inactive'),
     ) ?? null;
   const says = [
     `Marquee reads ${ctx.record.where}.`,
@@ -56,6 +64,12 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
   if (approval.says) says.push(approval.says);
   const now = manifestOfRelease(ctx, current.ref);
   const then = manifestOfRelease(ctx, previous.ref);
+  if (ctx.config.units.some((unit) => unit.kind === 'migrations') && (now === null || then === null)) {
+    refusals.push({
+      gate: 'migrations',
+      says: `${now === null ? current.ref : previous.ref} has no manifest.json, so Marquee can't tell which migrations lie between them: ship a fix forward instead.`,
+    });
+  }
   if (now !== null && then !== null) {
     const had = new Set(then.migrations.map((each) => each.name));
     for (const migration of now.migrations.filter((each) => !had.has(each.name) && each.kind !== 'expand')) {
@@ -75,22 +89,21 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
     const feed = ctx.config.targets.find((each) => each.name === desktop.feed)!;
     const path = `${ctx.config.root}/${String(feed.options.path)}`;
     const minimum = then?.desktopMinimum ?? null;
-    const top = versionOfTag(ctx.config.tag, previous.ref);
+    const bad = now === null ? null : (desktopVersionOf(ctx, now, unit.name)?.version ?? null);
     for (const channel of desktop.channels) {
       for (const target of unit.targets) {
         const version = offered(path, channel, target);
-        const parsed = version === null ? null : parseVersion(version);
-        const bottom = minimum === null ? null : parseVersion(minimum);
-        const outside =
-          parsed !== null &&
-          top !== null &&
-          (compareVersions(parsed, top) > 0 || (bottom !== null && compareVersions(parsed, bottom) < 0));
-        if (ctx.config.desktopMinimum !== null && outside) {
+        if (
+          version !== null &&
+          minimum !== null &&
+          compareVersions(parseVersion(version)!, parseVersion(minimum)!) < 0
+        ) {
           refusals.push({
             gate: 'range',
-            says: `${channel} offers ${unit.name} ${version} on ${target}, which ${previous.ref}'s servers don't accept: they take ${minimum ?? 'any version'} up to ${formatVersion(top)}. Ship a fix forward instead.`,
+            says: `${channel} offers ${unit.name} ${version} on ${target}, which ${previous.ref}'s servers don't accept (they need ${minimum} or later): ship a fix forward instead.`,
           });
         }
+        if (version === null || version !== bad) continue;
         if (version === null) continue;
         steps.push({
           piece: 'desktop',
@@ -142,7 +155,7 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
         task: 'marquee:rollback',
         payload: { ...previous.payload, release: previous.ref, from: current.ref, approver: actorOf(ctx) },
         description: `${previous.ref} back in ${ring.name}, from ${current.ref}`,
-        production: environment === ctx.config.rings.at(-1)?.name,
+        production: ring === lastRing(ctx.config),
       });
       ctx.record.setDeploymentState(made.id, 'success', `${previous.ref} runs in ${ring.name} again.`);
       return `Deployment ${made.id}.`;

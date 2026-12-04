@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bump, fixture, OWNER, run } from './fixture.ts';
@@ -37,7 +36,7 @@ describe("the feed, read by electron-updater's own code", () => {
         true,
       );
       expect(beta).toMatchObject({ available: true, offered: '1.1.0' });
-      expect(readFileSync(beta.downloaded!, 'utf8')).toContain('Fixture 1.1.0 for prod on linux-x64');
+      expect(beta.downloaded).toContain('Fixture 1.1.0 for prod on linux-x64');
       for (const install of [
         { platform: 'linux', arch: 'arm64' },
         { platform: 'darwin', arch: 'arm64' },

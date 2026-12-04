@@ -47,29 +47,34 @@ rings:
     desktop: { unit: app, identity: prod, channels: [latest], feed: feed }
 ```
 
-## No channel falls behind the one after it
+## Channels only go up
 
-An app on `beta` should never be offered something older than `latest`. When a promotion moves `latest` past what
-`beta` offers, Marquee moves `beta` with it, in the same plan.
+- **A channel never goes down.** When a channel already offers a newer version, it keeps it, and the plan says so.
+- **No channel falls behind a later ring's.** An app on `beta` should never be offered something older than `latest`:
+  a promotion that would leave `beta` below `latest` is refused, and one that moves `latest` past `beta` raises
+  `beta` with it, in the same plan.
+- **A line's release never replaces a newer one.** A fix from `release/1.0` passes over a ring that already runs
+  `1.1.0`, and goes on to the rings that still run its line.
 
 ## Staged rollout and pause
 
 `marquee promote v1.1.0 stable --rollout 20` offers the release to 20% of installs: the channel file gets
-`stagingPercentage: 20`, and each install's updater decides by its own id. Promoting again without `--rollout` offers
-it to everyone.
+`stagingPercentage: 20`, and each install's updater decides by its own id. Promoting the same release again without
+`--rollout` offers it to everyone. A promotion is done only when the record and the feed both say so: when either
+differs, running it again finishes it, so a retried workflow repairs a feed it didn't publish.
 
 A rollback can't take a desktop app back: installed copies stay on what they have. So `marquee rollback stable`
-**pauses** the channel instead (`stagingPercentage: 0`), so nobody new updates to the bad release, and the fix ships
-forward as the next release.
+**pauses** each channel that offers the release (`stagingPercentage: 0`), so nobody new updates to it, and the fix
+ships forward as the next release.
 
 ## The range the servers accept
 
 A desktop app that talks to servers works only with servers that accept its version. `desktop-minimum` in
-`marquee.yaml` names the oldest desktop a release's servers accept, and each promotion writes it beside the channels
-as `range.json`. Marquee refuses:
+`marquee.yaml` names the oldest desktop a release's servers accept, and each promotion writes it beside the ring's
+channels in `range.json`, one minimum per channel. Marquee refuses:
 
 - a promotion whose channels would offer a desktop older than that minimum;
-- a rollback whose older servers wouldn't accept a desktop a channel already offers: those servers take their own
-  `desktop-minimum` up to their own version.
+- a rollback to a release whose servers need a newer desktop than a channel offers.
 
-A project without servers leaves `desktop-minimum` out, and neither check applies.
+The range is a minimum: older servers are trusted with newer desktops, so the API must keep accepting what it once
+served. A project without servers leaves `desktop-minimum` out, and neither check applies.

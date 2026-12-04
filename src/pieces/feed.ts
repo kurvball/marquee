@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
+import { isObject, parseJson } from '../json.ts';
 import { compareVersions, parseVersion } from '../semver.ts';
 
 export const channelFile = (channel: string, target: string): string => {
@@ -38,42 +39,76 @@ export interface FeedMove {
   readonly target: string;
   readonly from: string | null;
   readonly to: string;
+  readonly percent: number | null;
 }
+
+export interface FeedPlan {
+  readonly moves: readonly FeedMove[];
+  readonly kept: readonly string[];
+  readonly behind: readonly string[];
+}
+
+const compared = (a: string, b: string): number => compareVersions(parseVersion(a)!, parseVersion(b)!);
 
 export function movesFor(
   feed: string,
-  channels: readonly string[],
-  earlier: readonly string[],
+  channels: {
+    readonly own: readonly string[];
+    readonly earlier: readonly string[];
+    readonly later: readonly string[];
+  },
   targets: readonly string[],
   version: string,
-): FeedMove[] {
-  const wanted = parseVersion(version)!;
+  rollout: number | null,
+): FeedPlan {
   const moves: FeedMove[] = [];
+  const kept: string[] = [];
+  const behind: string[] = [];
   for (const target of targets) {
-    for (const channel of channels)
-      moves.push({ channel, target, from: offered(feed, channel, target), to: version });
-    for (const channel of earlier) {
+    for (const channel of channels.own) {
+      const file = readInfo(join(feed, channelFile(channel, target)));
+      const ahead = channels.later.find((later) => {
+        const there = offered(feed, later, target);
+        return there !== null && compared(there, version) > 0;
+      });
+      if (ahead !== undefined) {
+        behind.push(
+          `${ahead} offers ${offered(feed, ahead, target)} on ${target}, newer than ${version}, so ${channel} would fall behind it`,
+        );
+        continue;
+      }
+      if (file !== null && compared(file.version, version) > 0) {
+        kept.push(`${channel} keeps ${file.version} on ${target}, newer than ${version}`);
+        continue;
+      }
+      if (file !== null && file.version === version && (file.stagingPercentage ?? null) === rollout) continue;
+      moves.push({ channel, target, from: file?.version ?? null, to: version, percent: rollout });
+    }
+    for (const channel of channels.earlier) {
       const now = offered(feed, channel, target);
-      const parsed = now === null ? null : parseVersion(now);
-      if (parsed === null || compareVersions(parsed, wanted) < 0)
-        moves.push({ channel, target, from: now, to: version });
+      if (now === null || compared(now, version) < 0)
+        moves.push({ channel, target, from: now, to: version, percent: null });
     }
   }
-  return moves;
+  return { moves, kept, behind };
 }
 
-export function applyMove(feed: string, move: FeedMove, built: string, percent: number | null): void {
+export function applyMove(feed: string, move: FeedMove, built: string): void {
   mkdirSync(feed, { recursive: true });
   const info = readInfo(join(built, builderFile(move.target)));
   if (info === null)
     throw new Error(`${builderFile(move.target)} isn't among the built files for ${move.target}.`);
-  for (const file of info.files) {
-    const source = join(built, file.url);
-    if (existsSync(source)) copyFileSync(source, join(feed, file.url));
+  for (const name of new Set([...info.files.map((file) => file.url), info.path])) {
+    const source = join(built, name);
+    if (!existsSync(source))
+      throw new Error(`${builderFile(move.target)} names ${name}, which ${move.target}'s files don't hold.`);
+    copyFileSync(source, join(feed, name));
   }
-  const next: UpdateInfo = percent === null ? { ...info } : { ...info, stagingPercentage: percent };
-  if (percent === null) delete (next as { stagingPercentage?: number }).stagingPercentage;
-  writeInfo(join(feed, channelFile(move.channel, move.target)), next);
+  const { stagingPercentage: _was, ...rest } = info;
+  writeInfo(
+    join(feed, channelFile(move.channel, move.target)),
+    move.percent === null ? rest : { ...rest, stagingPercentage: move.percent },
+  );
 }
 
 export function pause(feed: string, channel: string, target: string): boolean {
@@ -84,17 +119,34 @@ export function pause(feed: string, channel: string, target: string): boolean {
   return true;
 }
 
-export function writeRange(feed: string, minimum: string | null, _targets: readonly string[]): void {
+export interface Range {
+  readonly v: 1;
+  readonly channels: Readonly<Record<string, { readonly minimum: string | null }>>;
+  readonly offered: Readonly<Record<string, string>>;
+}
+
+export function readRange(feed: string): Range | null {
+  const file = join(feed, 'range.json');
+  const parsed = existsSync(file) ? parseJson(readFileSync(file, 'utf8')) : null;
+  return parsed?.ok && isObject(parsed.value) && isObject(parsed.value.channels)
+    ? (parsed.value as unknown as Range)
+    : null;
+}
+
+export function writeRange(feed: string, channels: readonly string[], minimum: string | null): void {
   mkdirSync(feed, { recursive: true });
-  const channels: Record<string, string> = {};
+  const before = readRange(feed)?.channels ?? {};
+  const offeredNow: Record<string, string> = {};
   for (const name of readdirSync(feed)
     .filter((each) => each.endsWith('.yml'))
     .sort()) {
     const info = readInfo(join(feed, name));
-    if (info) channels[name.replace(/\.yml$/, '')] = info.version;
+    if (info) offeredNow[name.replace(/\.yml$/, '')] = info.version;
   }
-  writeFileSync(
-    join(feed, 'range.json'),
-    `${JSON.stringify({ v: 1, minimum, offered: channels }, null, 2)}\n`,
-  );
+  const range: Range = {
+    v: 1,
+    channels: { ...before, ...Object.fromEntries(channels.map((channel) => [channel, { minimum }])) },
+    offered: offeredNow,
+  };
+  writeFileSync(join(feed, 'range.json'), `${JSON.stringify(range, null, 2)}\n`);
 }

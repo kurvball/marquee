@@ -16,9 +16,11 @@ git remote add origin "../$(basename "$dir").git"
 git fetch -q origin
 printf '{ "v": 1, "releases": [], "deployments": [] }\n' > record.json
 npm ci --no-audit --no-fund
+key="$(openssl genpkey -algorithm ed25519)"
+while IFS= read -r line; do echo "::add-mask::$line"; done <<< "$key"
 {
   echo 'FIXTURE_SIGNING_KEY<<FIXTURE_KEY'
-  openssl genpkey -algorithm ed25519
+  echo "$key"
   echo 'FIXTURE_KEY'
   echo 'FIXTURE_BUILD=electron-builder'
 } >> "${GITHUB_ENV:-/dev/null}"

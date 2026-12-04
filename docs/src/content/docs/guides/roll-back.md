@@ -21,18 +21,23 @@ Approval: @acme-owner, one of @acme-owner.
 
 ## What it does
 
-- **Desktop channels** pause: installed copies keep what they have, and nobody new updates to the release.
+- **Desktop channels** that offer the release pause: installed copies keep what they have, and nobody new updates to
+  it.
 - **npm** moves the line's dist-tag back to the release before, when publishing is on.
 - **The record** gets a Deployment of the release before, with the task `marquee:rollback`, so `status`, the
   flow-back gate and the next promotion all see what runs.
+
+Running it twice doesn't go back twice: a release a rollback left is never the one it returns to.
 
 ## When it refuses
 
 - A migration between the two releases contracts, or its kind is unknown: the older release may not run on today's
   schema. Ship a fix forward instead; see [Migrations](/concepts/migrations/).
-- The older release's servers wouldn't accept a desktop a channel already offers; see
+- The older release's servers need a newer desktop than a channel offers; see
   [Desktop channels](/concepts/desktop-channels/).
+- A project with migrations can't read a manifest for one of the two releases, so it can't tell what lies between.
 - The person running it isn't one of the ring's approvers.
 
-A ring that moves servers or a database rolls back from 0.5.0. The reusable `marquee-rollback.yml` runs the same
+A ring that moves servers or a database rolls back from 0.5.0, and `rollback` takes `main`'s releases back: a line's
+production is taken back by promoting its release before. The reusable `marquee-rollback.yml` runs the same
 command from a workflow.

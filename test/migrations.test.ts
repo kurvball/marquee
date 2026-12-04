@@ -60,6 +60,22 @@ describe('reading a migration', () => {
     });
     expect(classify('do $$ begin perform 1; end $$;').kind).toBe('unknown');
     expect(classify('-- only a comment\n').kind).toBe('expand');
+    expect(classify('alter table a add constraint a_b check (b > 0);').kind).toBe('unknown');
+    expect(classify('alter table a drop constraint a_b;').kind).toBe('expand');
+    expect(classify('alter table a alter column b drop not null;').kind).toBe('expand');
+    expect(classify('set local role owner;\nreset role;').kind).toBe('expand');
+    expect(
+      classify(
+        'create table t (id int);\nalter table t enable row level security;\ncreate policy p on t for all to r using (true);\nrevoke all on t from public;',
+      ).kind,
+    ).toBe('expand');
+    expect(classify('create policy p on a for all to r using (true);').kind).toBe('unknown');
+    expect(classify('create unique index a_b on a (b);').kind).toBe('unknown');
+    expect(classify('create table t (b int);\ncreate unique index t_b on t (b);').kind).toBe('expand');
+    expect(classify('create trigger t after insert on a for each row execute function f();').kind).toBe(
+      'unknown',
+    );
+    expect(classify('alter table a enable row level security;').kind).toBe('unknown');
   });
 });
 

@@ -53,7 +53,11 @@ Before anything runs, the plan is refused when:
 
 - the custody holds no secret a target's signing needs, as in
   `release holds no CSC_LINK, which signing app on macos-arm64 needs.`
-- in Actions, the job doesn't run in the custody's environment, so its secrets would come from somewhere else.
+- in Actions, the job says it runs in another environment than the custody names (`MARQUEE_ENVIRONMENT`, which the
+  reusable workflows set from the job's `environment`).
+
+Both are consistency checks, not the control: the job declares its own environment, and outside Actions nothing is
+checked. What keeps the keys safe is GitHub's environment, with a deployment policy that lets only `v*` tags in.
 
 ## Keep a second way to sign
 

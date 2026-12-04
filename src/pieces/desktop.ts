@@ -68,11 +68,13 @@ export function custodyRefusals(ctx: Context, unit: DesktopUnit, targets: readon
   return refusals;
 }
 
+const BUILDER_NOTES: readonly string[] = ['builder-debug.yml', 'builder-effective-config.yaml'];
+
 function filesOf(folder: string): string[] {
   if (!existsSync(folder)) return [];
   return readdirSync(folder).flatMap((name) => {
     const path = join(folder, name);
-    return statSync(path).isFile() ? [path] : [];
+    return statSync(path).isFile() && !BUILDER_NOTES.includes(name) ? [path] : [];
   });
 }
 

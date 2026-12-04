@@ -80,11 +80,11 @@ jobs:
          { "target": "macos-arm64", "runs-on": "macos-15" }]
 ```
 
-Its first job plans the release and stops when there is nothing to release. Each build job then runs
-`marquee build app --identity prod --target <target> --yes` in the `release` environment, and keeps its files,
-stamped with the commit they were built at. The seal job brings them together and runs `marquee release --yes`, which
-refuses files built at another commit, writes `manifest.json` and `SHA256SUMS`, tags, and creates the Release as a
-draft until its last ring publishes it.
+Its first job plans the release: it stops when there is nothing to release, and fails when the plan is refused. Each
+build job then runs `marquee build app --identity prod --target <target> --yes` in the `release` environment, the only
+jobs that get its secrets, and keeps its files, stamped with the commit they were built at. The seal job brings them
+together and runs `marquee release --yes`, which refuses files built at another commit, writes `manifest.json` and
+`SHA256SUMS`, tags, and creates the Release as a draft until its last ring publishes it.
 
 ## Promote
 
@@ -107,6 +107,9 @@ Approval: @acme-owner, one of @acme-owner.
 ```
 
 `stable` comes after `beta`, so the release must run in `beta` first, and only one of its `approvers` may promote it.
+In Actions, Marquee takes who started the run (`GITHUB_TRIGGERING_ACTOR`); on a machine, `GITHUB_ACTOR` or the `gh`
+login. With neither, it refuses: an approval it can't name is no approval. On a machine, the variable is trusted, so
+the record's Deployments are what to audit.
 The reusable `marquee-promote.yml` runs the same command from a workflow; its `feed-pull` and `feed-push` commands
 bring the published feed in before and send it back after, for a feed served from a bucket.
 

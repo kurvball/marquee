@@ -1,3 +1,4 @@
+import { channelFile } from '../pieces/feed.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseDocument } from 'yaml';
@@ -278,6 +279,18 @@ function crossProblems(config: Config): string[] {
       problems.push(`\`custody.${each.name}\` is a \`secret-manager\` custody, and names no \`project\`.`);
   }
   for (const each of config.units) {
+    if (each.kind === 'electron' || each.kind === 'tauri') {
+      const files = new Map<string, string>();
+      for (const named of each.targets) {
+        const file = channelFile('<channel>', named);
+        const other = files.get(file);
+        if (other !== undefined)
+          problems.push(
+            `\`units.${each.name}.targets\` has ${other} and ${named}, which would share ${file}: build one of them, or one app for both.`,
+          );
+        files.set(file, named);
+      }
+    }
     if ((each.kind === 'electron' || each.kind === 'tauri') && each.sign && !custody.has(each.sign.custody))
       problems.push(
         `\`units.${each.name}.sign.custody\` names \`${each.sign.custody}\`, which \`custody\` doesn't hold.`,

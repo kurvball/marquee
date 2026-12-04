@@ -13,11 +13,13 @@ older release can keep working: a migration that **expands** the schema can ship
 Marquee reads each migration by name, with its checksum, from a folder of `.sql` files or from a JSON list of them,
 and sorts it:
 
-- **expand:** every statement only adds: a new table, a nullable column, an index, a grant;
+- **expand:** every statement only adds: a new table, a nullable column, an index, a grant, a dropped check; and
+  anything done to a table, function or schema the same migration creates;
 - **contract:** a statement takes something away or changes it under the release before: a drop, a rename, a type
   change, `SET NOT NULL`, a truncate;
-- **unknown:** Marquee can't tell, and says why: a `NOT NULL` column with no default, a `DO` block, a
-  `CREATE OR REPLACE`.
+- **unknown:** Marquee can't tell, and says why: a constraint or unique index on an existing table, a trigger or
+  policy, row-level security, a `NOT NULL` column with no default, a `DO` block, a `CREATE OR REPLACE`. Each can
+  reject or hide what the release before writes and reads.
 
 When the reading is wrong, declare the kind, in the file or in `marquee.yaml`:
 
@@ -41,7 +43,8 @@ units:
 
 - **At the release,** a new migration Marquee can't read is refused until its kind is declared.
 - **At each promotion,** a contract with no `needs` is refused, and so is one while a ring, or an open release line,
-  still runs a release older than it needs.
+  still runs a release older than it needs. Marquee compares with what the ring ran before, or the release before on
+  the line; the first release that records its migrations counts as the baseline.
 - **At a rollback,** going back over a contract, or a migration whose kind is unknown, is refused: the older release
   may not run on today's schema, so the fix ships forward.
 
@@ -51,8 +54,8 @@ A `migrations` unit can also name `order-check`, a command that applies the new 
 ## A desktop app's local store
 
 An app that keeps its data on the user's machine has the same problem without a database server. A `store` unit
-keeps a sample store with each release, and its `check` command opens the release before's sample with this build,
-and this release's sample with the release before's build:
+keeps a sample store with each release, and runs its `check` command with the release before's sample and this one's.
+The command opens each with the other release's build; fetching the release before's build is its job:
 
 ```yaml title="marquee.yaml"
 units:
@@ -62,5 +65,5 @@ units:
     check: node scripts/both-ways.mjs {previous} {current}
 ```
 
-The release fails when either direction doesn't open, so a downgrade, or a rollback, never meets a store it can't
-read.
+The release fails when the check does, so a downgrade, or a rollback, never meets a store it can't read. The first
+release that keeps a sample has nothing to compare with, and says so.
