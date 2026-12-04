@@ -120,7 +120,7 @@
             "type": "string",
             "minLength": 1,
             "description": "A pattern, read as a case-insensitive regular expression: the path is refused only when its text matches it.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.2.0"
           },
           "why": {
             "type": "string",

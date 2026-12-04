@@ -56,32 +56,32 @@
         "version": {
           "type": "string",
           "description": "The version the version file holds.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "next": {
           "type": "string",
           "description": "For version: the version the waiting changesets make.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "raised": {
           "type": "string",
           "description": "For version: the changeset raised to minor so main stays above every line.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "state": {
           "enum": ["none", "here", "elsewhere"],
           "description": "For release: whether the tag doesn't exist, exists on this line, or exists on another.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "previous": {
           "type": ["string", "null"],
           "description": "For release: the release before it on the same line, or null.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "site": {
           "type": "string",
           "description": "For docs: the folder the site is put together in.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         },
         "mounts": {
           "type": "array",
@@ -89,7 +89,7 @@
             "type": "string"
           },
           "description": "For docs: each path of the site and the release that serves it.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.2.0"
         }
       }
     },

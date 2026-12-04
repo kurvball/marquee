@@ -3,7 +3,7 @@
   "$id": "https://marquee.kurvball.ca/schema/v1/check.schema.json",
   "title": "The gates at one moment",
   "description": "What `marquee check --json` prints: each gate that ran at the moment asked for, whether it passed, and the JSON a command gate printed, as it came.",
-  "x-added-in": "unreleased",
+  "x-added-in": "0.2.0",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "ok", "at", "base", "gates"],
