@@ -166,7 +166,7 @@
     "reports": {
       "type": "array",
       "description": "The family report's comment on each pull request: one per pull request, updated in place.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.8.0",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -187,7 +187,7 @@
     "checks": {
       "type": "array",
       "description": "The family report's check runs, newest last.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.8.0",
       "items": {
         "type": "object",
         "additionalProperties": false,
