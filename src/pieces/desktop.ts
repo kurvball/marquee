@@ -53,6 +53,7 @@ export function custodyRefusals(
   const here = ctx.env.MARQUEE_ENVIRONMENT ?? '';
   if (
     custody?.adapter === 'github-environment' &&
+    targets.length > 0 &&
     ctx.env.GITHUB_ACTIONS === 'true' &&
     here !== custody.environment
   ) {

@@ -1,0 +1,70 @@
+---
+title: Upgrade to 1.0
+description: What changes for a project on Marquee 0.x when it moves to 1.0, and what 1.0 promises from here on.
+type: upgrade
+---
+
+Marquee 1.0 keeps every command, config key and JSON field that 0.9 has. It makes them a promise: from 1.0 on, a
+command, an option, a key in `marquee.yaml` or a field in `schema/v1/` changes only in a major release, with a page
+here that says how to move. [Versions](/reference/versions/) says what counts as breaking.
+
+**Before you start:** the project releases with Marquee 0.x, and `pnpm exec marquee status` reads its record.
+
+## From 0.2 or earlier
+
+1. **Look at the npm dist-tags of minor lines.** Since 0.3, a line's dist-tag is named after the line itself:
+   `release/1.x` keeps `release-1.x`, and `release/0.4` publishes under `release-0.4`, where it used `release-0.x`.
+   Drop a tag nothing publishes to any more:
+
+   ```sh title="Terminal"
+   npm dist-tag rm @acme/lib release-0.x
+   ```
+
+## From 0.6 or earlier
+
+1. **Give the release job its identity, or name its token.** Since 0.7, `marquee-release.yml` publishes to npm through
+   npm's trusted publishing, and asks its caller for `id-token: write`. Link the package to the caller workflow on
+   npmjs.com, as [Release a library](/guides/release-a-library/) says. To keep the `NPM_TOKEN` secret instead, pass
+   `npm-auth: token`:
+
+   ```yaml title=".github/workflows/release.yml"
+   jobs:
+     release:
+       permissions:
+         contents: write
+         pull-requests: write
+         actions: write
+         deployments: write
+         id-token: write
+       uses: kurvball/marquee/.github/workflows/marquee-release.yml@<sha>
+       with:
+         marquee: pnpm exec marquee
+         checks: ci.yml
+         npm-auth: token
+       secrets: inherit
+   ```
+
+   `marquee release` now refuses, before anything is published, a job with neither trusted publishing nor a token in
+   `NODE_AUTH_TOKEN`.
+
+## From 0.8 or earlier
+
+Nothing to do. Since 0.9, Marquee checks a gate's JSON against the gate answer's contract only when it is one: the
+command passes `--gate`, the JSON gives a `summary`, or it holds no field the answer doesn't know. A gate that exits
+with anything but 0 or 1 couldn't answer, and the family report marks its row ⚠️. A gate that prints the answer with
+`--gate`, such as `ashlar check --gate --since {base}`, shows its own summary, details and annotations in the report;
+[Add a gate](/guides/add-a-gate/) shows how.
+
+## Install 1.0
+
+Install the release, as [Get started](/get-started/) says, then run `pnpm exec marquee status` and
+`pnpm exec marquee release` without `--yes`: the plan names every step, and nothing moves.
+
+## What stays fixed
+
+- **`marquee.yaml`** keeps its keys and their meaning. A new key is optional, and its reference says the version that
+  added it.
+- **The JSON contract** in `schema/v1/` takes only new optional fields, each marked `x-added-in`. A shape that changes
+  goes in `schema/v2/`, in a major release.
+- **The commands** keep their names, options and exit codes: 0 done or planned, 1 refused or failed, 2 a command, file
+  or record that is wrong.

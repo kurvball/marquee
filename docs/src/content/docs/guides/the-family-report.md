@@ -36,6 +36,31 @@ jobs:
 Then require the `Marquee` check in the branch's rules. The job itself passes whenever it wrote the report: the check
 run carries the verdict.
 
+## Beside Rehearse's PR Action
+
+Rehearse's PR Action, `kurvball/rehearse@v1.9.0`, runs the same comparison, and on its own posts its own comment and
+job summary. With the family report, the `rehearse` gate above gives Rehearse its row. A project that keeps the Action
+for its stage preview sets `comment: false`, so the family report stays the one comment on the pull request:
+
+```yaml title=".github/workflows/rehearse.yml"
+on:
+  pull_request:
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: kurvball/rehearse@v1.9.0
+        with:
+          comment: false
+          preview-url: https://previews.acme.dev/pr-{number}/
+```
+
+The gate's answer links a stage preview when its command passes `--preview <address>`, and the report shows that
+link first.
+
 ## What it shows
 
 - **Previews first:** a link with `kind: preview`, such as Rehearse's stage or Oriel's playground, sits under the

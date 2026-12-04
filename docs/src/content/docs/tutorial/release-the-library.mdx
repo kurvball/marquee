@@ -15,51 +15,52 @@ same commands make a real tag, Release and Deployment.
 
 ## Before you begin
 
-The library from [unit 1](/tutorial/read-the-record/), or a new one made the same way.
+The library from [unit 1](/tutorial/read-the-record/).
 
 ## Release it
 
 <Steps>
 
-1. Give the library an `origin` to push its tag to, and a changelog section for its version:
+1. Give the library an `origin` to push to, and push `main`:
 
    ```sh title="Terminal"
    git init -q --bare ../origin.git
    git remote add origin ../origin.git && git push -q -u origin main
-   printf '# Changelog\n\n## 1.0.0\n\n- The first version.\n' > CHANGELOG.md
-   printf 'record.json\nrecord.json.assets/\n.marquee/\n' > .gitignore
-   git add -A && git commit -qm "Write the changelog" && git push -q
    ```
 
-   The release's notes are the changelog's section for the version; Marquee refuses a version with none.
+   The tag `v1.0.0` stays on your machine: the release pushes it.
 
 2. Plan the release:
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
    The release: v1.0.0, from main.
 
     1. Pack package at v1.0.0: acme-lib-1.0.0.tgz
        npm pack /home/you/lib --pack-destination /home/you/lib/.marquee/out/v1.0.0
     2. Write manifest.json, SHA256SUMS and the release notes
-    3. Tag v1.0.0
-    4. Push v1.0.0
-    5. Create the GitHub Release v1.0.0, marked latest
-       record.json: a Release v1.0.0 with the files above
-    6. Publish v1.0.0 to npm
+       .marquee/out/v1.0.0/: manifest.json, SHA256SUMS, notes.md
+    3. Push v1.0.0
+       git push origin refs/tags/v1.0.0
+    4. Create the GitHub Release v1.0.0, marked latest
+       /home/you/lib/record.json: a Release v1.0.0 with the files above
+    5. Publish v1.0.0 to npm
        Skipped: the NPM_PUBLISH switch is off.
-    7. Record v1.0.0 in production
-       record.json: a Deployment of v1.0.0 to production, then its status: success
+    6. Record v1.0.0 in production
+       /home/you/lib/record.json: a Deployment of v1.0.0 to production, then its status: success
 
    Nothing was done. Run again with --yes to do it.
    ```
 
-   The package is built once, here, at the commit the tag will name. Every later step uses those same bytes.
+   The package is built once, here, at the commit the tag names. Every later step uses those same bytes. The tag
+   exists already, so the plan pushes it and doesn't make it. The release's notes are the changelog's section for
+   the version; Marquee refuses a version with none.
 
 3. Release it:
 
    ```sh title="Terminal"
-   pnpm exec marquee release --record file:record.json --yes
+   marquee release --record file:record.json --yes
    ```
 
    Each step prints `(done)` as it runs. `git -C ../origin.git tag` now lists `v1.0.0`, and
@@ -68,8 +69,16 @@ The library from [unit 1](/tutorial/read-the-record/), or a new one made the sam
 4. Read what runs:
 
    ```console title="Terminal"
-   $ pnpm exec marquee status --record file:record.json
+   $ marquee status --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The version file says 1.0.0.
+
+   Ring        Runs    Since       By  Deployment
+   production  v1.0.0  2026-12-04      1
+
    Production runs v1.0.0, from Deployment 1.
+
+   No release line is open.
    ```
 
    Production's tag now comes from the Deployment the release made, not from a guess.
@@ -77,8 +86,12 @@ The library from [unit 1](/tutorial/read-the-record/), or a new one made the sam
 5. Run the release again:
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The release: v1.0.0, from main.
    v1.0.0 is already released: there is nothing to do.
+
+   There is nothing to do.
    ```
 
    Each step that is already done is left out, which is how a release that stopped halfway is finished.

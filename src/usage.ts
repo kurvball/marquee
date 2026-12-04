@@ -139,7 +139,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'version',
-    synopsis: 'marquee version [--yes] [--json]',
+    synopsis: 'marquee version [--yes] [--json] [--record <github|file:path>]',
     says: 'Plans the version step: Changesets\' version command, the changelog\'s new section placed under its introduction and dated, "unreleased" replaced with the version, and the format command. On main, it first raises one waiting changeset to minor when the next version is one an open line could take, so main stays above every line.',
     exits: '0, or 1 when a step fails, or 2 when the config is wrong.',
     since: '0.2.0',
@@ -148,7 +148,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'release',
-    synopsis: 'marquee release [--yes] [--json]',
+    synopsis: 'marquee release [--yes] [--json] [--record <github|file:path>]',
     says: 'Plans the release of the version the version file holds: the release gates, every unit built once (or kept when none of its paths changed), told.json and its diff, manifest.json and SHA256SUMS, the tag, the GitHub Release, npm when NPM_PUBLISH is on, and, for a project without rings, the Deployment that records it. Each step that is already done is left out, so it finishes a release that stopped halfway.',
     exits: '0, 1 when a gate refuses or a step fails, or 2 when the config or the record is wrong.',
     since: '0.2.0',
@@ -157,7 +157,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'docs',
-    synopsis: 'marquee docs [--out <folder>] [--yes] [--json]',
+    synopsis: 'marquee docs [--out <folder>] [--yes] [--json] [--record <github|file:path>]',
     says: "Plans the docs site from Release assets: the release production runs serves /, and each older major's last release serves /v<major>/. Nothing is built: each release built its docs at its tag. With DOCS_PAGES on, it also sets the Pages domain.",
     exits: '0, 1 when a step fails, or 2 when the config or the record is wrong.',
     since: '0.2.0',
@@ -219,7 +219,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'hotfix',
-    synopsis: 'marquee hotfix (--pr <n>[,<n>…] | --commit <sha>[,<sha>…] | --forward) [--yes] [--json]',
+    synopsis:
+      'marquee hotfix (--pr <n>[,<n>…] | --commit <sha>[,<sha>…] | --forward) [--yes] [--json] [--record <github|file:path>]',
     says: 'Ships a fix without the work waiting on main. With --pr or --commit, it cuts the release line from the tag production runs (or moves a line cut from an older tag, when nothing on it would be lost), cherry-picks the fixes onto it in order with -x, checks each with git merge-tree first, pushes them as a branch and opens the pull request into the line. A pick that conflicts is refused, with the commands to port it by hand. With --forward, on a line, it brings every fix main lacks forward to main the same way.',
     exits:
       '0, 1 when a pick conflicts or a step fails, or 2 when the command, the config or the record is wrong.',
@@ -275,7 +276,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'rollback',
-    synopsis: 'marquee rollback <ring> [--yes] [--json]',
+    synopsis: 'marquee rollback <ring> [--yes] [--json] [--record <github|file:path>]',
     says: "Moves a ring back to the release that ran there before, refused when a migration between them doesn't only expand or the older servers wouldn't accept a desktop a channel offers. Desktop channels are paused, never moved back: installed copies stay, and the fix ships forward. Servers move their traffic back to the revisions the older release recorded, the worker first (plan mode in this version); data never goes back. A library's npm dist-tag points back. A Deployment records the rollback.",
     exits:
       '0, 1 when a gate refuses or a step fails, or 2 when the command, the config or the record is wrong.',

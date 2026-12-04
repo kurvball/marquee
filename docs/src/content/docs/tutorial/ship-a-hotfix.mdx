@@ -1,0 +1,305 @@
+---
+title: Ship a hotfix
+description: 'Tutorial unit 3: ship a fix alone, from a release line cut from the tag production runs, while main holds unfinished work, then check that main keeps the fix.'
+type: tutorial
+sidebar:
+  label: '3. Ship a hotfix'
+  order: 3
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+In this unit, a fix lands on `main` while `main` holds work that isn't ready to ship. You ship the fix alone, as a
+patch from a release line cut from the tag production runs, then check that `main` keeps the fix and stays above the
+line. As in [unit 2](/tutorial/release-the-library/), branches go to the local `origin`, and Releases, Deployments
+and pull requests go to the file record.
+
+## Before you begin
+
+The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`, with its `origin` and its
+`record.json`.
+
+## Get the library ready for a line
+
+<Steps>
+
+1. Name the release line in `marquee.yaml`. A library keeps one line per major:
+
+   ```yaml title="marquee.yaml"
+   lines:
+     release: release/{major}.x
+   units:
+     package: { kind: npm }
+   ```
+
+2. Add Changesets, which `marquee version` runs, and commit it with `marquee.yaml`:
+
+   ```sh title="Terminal"
+   npm install -D @changesets/cli
+   mkdir .changeset && printf '{}\n' > .changeset/config.json
+   git add -A && git commit -qm "Add Changesets and name the release line" && git push -q
+   ```
+
+   An empty `.changeset/config.json` keeps Changesets' defaults.
+
+3. Release a feature as `1.1.0`. A line is cut from the tag production runs and works from the files that tag holds,
+   so the tag needs the line's name and Changesets too:
+
+   ```sh title="Terminal"
+   printf 'export const first = (list) => list[0];\n' > index.js
+   npx changeset add --minor @acme/lib -m "Add first, which returns the first item of a list."
+   git add -A && git commit -qm "Add first" && git push -q
+   marquee version --record file:record.json --yes
+   git add -A && git commit -qm "Version Packages" && git push -q
+   marquee release --record file:record.json --yes
+   ```
+
+   `marquee version` takes `--record` too: on `main`, it reads which lines are open. Production now runs `v1.1.0`:
+
+   ```console title="Terminal"
+   $ marquee status --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The version file says 1.1.0.
+
+   Ring        Runs    Since       By  Deployment
+   production  v1.1.0  2026-12-04      2
+
+   Production runs v1.1.0, from Deployment 2.
+
+   No release line is open.
+   ```
+
+</Steps>
+
+## Land a fix on main
+
+<Steps>
+
+1. Commit work that isn't ready to ship:
+
+   ```sh title="Terminal"
+   printf 'export const sort = () => null;\n' > sort.js
+   git add -A && git commit -qm "Start sort, which isn't ready" && git push -q
+   ```
+
+2. Merge a fix into `main` the way a pull request does, with a merge commit, and with a patch changeset:
+
+   ```sh title="Terminal"
+   git switch -q -c fix-first
+   printf 'export const first = (list) => list?.[0];\n' > index.js
+   npx changeset add --patch @acme/lib -m "first returns undefined for a missing list, instead of throwing."
+   git add -A && git commit -qm "Return undefined for a missing list"
+   git switch -q main && git merge -q --no-ff fix-first -m "Merge pull request #1 from fix-first" && git push -q
+   ```
+
+3. Add the pull request to the record. On GitHub it is there already; the file record keeps pull requests in a list,
+   `pulls`:
+
+   ```sh title="Terminal"
+   node -e '
+   const fs = require("node:fs");
+   const record = JSON.parse(fs.readFileSync("record.json", "utf8"));
+   record.pulls = [{ number: 1, title: "Return undefined for a missing list", state: "merged",
+     base: "main", head: "fix-first", mergeCommit: process.argv[1], labels: ["hotfix"] }];
+   fs.writeFileSync("record.json", JSON.stringify(record, null, 2) + "\n");
+   ' "$(git rev-parse HEAD)"
+   ```
+
+</Steps>
+
+## Ship the fix from the line
+
+<Steps>
+
+1. Plan the hotfix:
+
+   ```console title="Terminal"
+   $ marquee hotfix --pr 1 --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   Production runs v1.1.0 (Deployment 2), so the line is release/1.x.
+   The fix: #1 Return undefined for a missing list.
+
+    1. Cut release/1.x from v1.1.0
+       git push origin 'v1.1.0^{commit}:refs/heads/release/1.x'
+    2. Cherry-pick the fix onto release/1.x, each with -x
+       git merge-tree --write-tree, then git commit-tree with "(cherry picked from commit …)": what git cherry-pick -x -m 1 makes, without a working tree
+       1ec7d8a Return undefined for a missing list: it applies cleanly, as 64424598e4d0.
+    3. Push the picks as marquee/hotfix/release-1.x-1
+       git push origin 64424598e4d0217d4ab4acede4a568b7f3a38875:refs/heads/marquee/hotfix/release-1.x-1
+    4. Open the pull request into release/1.x
+       /home/you/lib/record.json: a pull request from marquee/hotfix/release-1.x-1 into release/1.x
+
+   Nothing was done. Run again with --yes to do it.
+   ```
+
+   Marquee reads production's tag from its Deployment and names the line after it. `release/1.x` doesn't exist yet,
+   so the plan cuts it from `v1.1.0`. The pull request merged with a merge commit, so the pick is that merge, made
+   with `-m 1`, and `git merge-tree` has already checked that it applies.
+
+2. Run it:
+
+   ```sh title="Terminal"
+   marquee hotfix --pr 1 --record file:record.json --yes
+   ```
+
+   Its last step prints `#2`: the pull request into `release/1.x`, which `record.json` now holds. The pick carries
+   the trailer `git cherry-pick -x` writes, naming the merge on `main`:
+
+   ```console title="Terminal"
+   $ git log -1 --format=%B origin/marquee/hotfix/release-1.x-1
+   Merge pull request #1 from fix-first
+
+   (cherry picked from commit 1ec7d8a63ab997ecbfc7b085637c5e7f990a7796)
+   ```
+
+   The branch holds `v1.1.0` and the fix: `sort.js` stays on `main`.
+
+3. Merge the hotfix pull request. On GitHub, you merge #2 on its page; here, merge its branch into the line and push:
+
+   ```sh title="Terminal"
+   git fetch -q
+   git switch -q release/1.x
+   git merge -q --no-ff origin/marquee/hotfix/release-1.x-1 -m "Merge pull request #2 from marquee/hotfix/release-1.x-1"
+   git push -q
+   ```
+
+4. Plan the line's version:
+
+   ```console title="Terminal"
+   $ marquee version --record file:record.json
+   @acme/lib is at 1.1.0 on release/1.x.
+   The changesets waiting make it 1.1.1.
+
+    1. Run Changesets' version step: the version in package.json, and a changelog section from the changesets
+       npx --no-install changeset version
+    2. Place the new section under the changelog's introduction, and date it 2026-12-04
+       CHANGELOG.md: the new section below the introduction, with "_Released 2026-12-04._"
+
+   Nothing was done. Run again with --yes to do it.
+   ```
+
+   The fix's changeset came over with the pick, so the line's next version is `1.1.1`. Version it, and name the
+   commit `Version Packages`, as Changesets' own pull request does:
+
+   ```sh title="Terminal"
+   marquee version --record file:record.json --yes
+   git add -A && git commit -qm "Version Packages" && git push -q
+   ```
+
+5. Plan the line's release:
+
+   ```console title="Terminal"
+   $ marquee release --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The release: v1.1.1, from release/1.x; the release before it on this line is v1.1.0.
+
+    1. Pack package at v1.1.1: acme-lib-1.1.1.tgz
+       npm pack /home/you/lib --pack-destination /home/you/lib/.marquee/out/v1.1.1
+    2. Write manifest.json, SHA256SUMS and the release notes
+       .marquee/out/v1.1.1/: manifest.json, SHA256SUMS, notes.md
+    3. Tag v1.1.1
+       git tag -a v1.1.1 -m '@acme/lib 1.1.1'
+    4. Push v1.1.1
+       git push origin refs/tags/v1.1.1
+    5. Create the GitHub Release v1.1.1, not marked latest
+       /home/you/lib/record.json: a Release v1.1.1 with the files above
+    6. Publish v1.1.1 to npm
+       Skipped: the NPM_PUBLISH switch is off.
+    7. Record v1.1.1 in production/release-1.x
+       /home/you/lib/record.json: a Deployment of v1.1.1 to production/release-1.x, then its status: success
+
+   Nothing was done. Run again with --yes to do it.
+   ```
+
+   The Release isn't marked latest, and the Deployment goes to `production/release-1.x`: a library's lines sit
+   beside its production, as npm's dist-tags do, and don't replace it. Release it:
+
+   ```sh title="Terminal"
+   marquee release --record file:record.json --yes
+   ```
+
+6. Read what runs:
+
+   ```console title="Terminal"
+   $ marquee status --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The version file says 1.1.1.
+
+   Ring        Runs    Since       By  Deployment
+   production  v1.1.0  2026-12-04      2
+
+   Production runs v1.1.0, from Deployment 2.
+
+   Open lines:
+     release/1.x  v1.1.1  runs in production/release-1.x
+   ```
+
+</Steps>
+
+## Keep the fix on main
+
+<Steps>
+
+1. Back on `main`, plan the version:
+
+   ```console title="Terminal"
+   $ git switch -q main
+   $ marquee version --record file:record.json
+   @acme/lib is at 1.1.0 on main.
+   The changesets waiting make it 1.2.0.
+
+    1. Raise .changeset/thirty-shirts-speak.md to minor, so main moves to 1.2.0 and stays above release/1.x
+       .changeset/thirty-shirts-speak.md: '@acme/lib': patch → minor
+       release/1.x takes 1.1.x patches; main's next version would have been 1.1.1.
+    2. Run Changesets' version step: the version in package.json, and a changelog section from the changesets
+       npx --no-install changeset version
+    3. Place the new section under the changelog's introduction, and date it 2026-12-04
+       CHANGELOG.md: the new section below the introduction, with "_Released 2026-12-04._"
+
+   Nothing was done. Run again with --yes to do it.
+   ```
+
+   `main` still holds the fix's patch changeset, and `1.1.1` belongs to the line now, so Marquee raises the
+   changeset to minor: `main` moves to `1.2.0` and stays above the line. Your changeset has its own random name.
+
+2. Version it, then plan the release:
+
+   ```sh title="Terminal"
+   marquee version --record file:record.json --yes
+   git add -A && git commit -qm "Version Packages" && git push -q
+   ```
+
+   ```console title="Terminal"
+   $ marquee release --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The release: v1.2.0, from main; the release before it on this line is v1.1.0.
+
+    1. Pack package at v1.2.0: acme-lib-1.2.0.tgz
+       npm pack /home/you/lib --pack-destination /home/you/lib/.marquee/out/v1.2.0
+    2. Write manifest.json, SHA256SUMS and the release notes
+       .marquee/out/v1.2.0/: manifest.json, SHA256SUMS, notes.md
+    3. Tag v1.2.0
+       git tag -a v1.2.0 -m '@acme/lib 1.2.0'
+    4. Push v1.2.0
+       git push origin refs/tags/v1.2.0
+    5. Create the GitHub Release v1.2.0, marked latest
+       /home/you/lib/record.json: a Release v1.2.0 with the files above
+    6. Publish v1.2.0 to npm
+       Skipped: the NPM_PUBLISH switch is off.
+    7. Record v1.2.0 in production
+       /home/you/lib/record.json: a Deployment of v1.2.0 to production, then its status: success
+
+   Nothing was done. Run again with --yes to do it.
+   ```
+
+   Nothing is refused. Before a release from `main`, the flow-back gate checks every release a ring runs, on every
+   line, for a fix `main` lacks. Along its first parents, `v1.1.1` holds two commits `main` doesn't: its
+   `Version Packages`, which the gate leaves out, and the merge of #2, which brings only the pick. The pick's trailer
+   names #1's merge commit, which `main` holds, so the fix is there. A fix made only on the line would be refused
+   here, by its commit, until it is ported to `main` or marked with a `Marquee-Not-Needed` trailer: see
+   [Flow-back](/concepts/flow-back/).
+
+</Steps>
+
+On GitHub, the reusable `marquee-hotfix.yml` runs `marquee hotfix` when a pull request labelled `hotfix` merges:
+[The hotfix lane](/guides/the-hotfix-lane/) says how to set it up.

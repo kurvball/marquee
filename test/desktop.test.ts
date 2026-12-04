@@ -52,6 +52,20 @@ describe('desktop channels on the fixture app', () => {
     ).toEqual([]);
   });
 
+  it('seals parts every runner signed, in a job outside the custody environment', () => {
+    const app = fixture();
+    for (const target of ['linux-x64', 'linux-arm64', 'macos-arm64'])
+      expect(
+        run(app, ['build', 'app', '--identity', 'prod', '--target', target, '--yes'], {
+          GITHUB_ACTIONS: 'true',
+          MARQUEE_ENVIRONMENT: 'release',
+        }),
+      ).toMatchObject({ code: 0, outcome: 'done' });
+    const sealed = run(app, ['release'], { GITHUB_ACTIONS: 'true' });
+    expect(sealed.refusals).toEqual([]);
+    expect(sealed.steps.map((step) => step.does).join('\n')).not.toContain('Sign app');
+  });
+
   it('releases the files each runner built at this commit, and refuses files built at another', () => {
     const app = fixture();
     const built = run(app, ['build', 'app', '--identity', 'prod', '--target', 'linux-arm64', '--yes']);
