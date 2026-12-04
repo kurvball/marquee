@@ -116,12 +116,12 @@
         "config": {
           "type": "string",
           "description": "For init: the marquee.yaml it writes, as text.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.9.0"
         },
         "found": {
           "type": "array",
           "description": "For init: what it read in the repository, where, and what in marquee.yaml takes it over.",
-          "x-added-in": "unreleased",
+          "x-added-in": "0.9.0",
           "items": {
             "type": "object",
             "description": "One thing init found.",
