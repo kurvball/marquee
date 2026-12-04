@@ -51,6 +51,15 @@ describe('the family report', () => {
     expect(report.comment).toContain('<details open><summary>❌ ashlar: 2 counts rose, 5 fell</summary>');
     expect(report.comment).toContain('[The rules](https://ashlar.kurvball.ca/rules/)');
     expect(reportOf(GATES.slice(1)).title).toBe('Every gate passes (2)');
+    const silent = reportOf([
+      ...GATES,
+      { gate: 'cast', ok: false, exit: 2, summary: "Couldn't answer: no cast.config.ts" },
+    ]);
+    expect(silent.title).toBe("1 of 4 gates fail, 1 couldn't answer");
+    expect(silent.comment).toContain("| ⚠️ | cast | Couldn't answer: no cast.config.ts |");
+    expect(
+      reportOf([{ gate: 'rehearse', ok: false, exit: 2, summary: "The base didn't come up" }]).title,
+    ).toBe("1 of 1 gate couldn't answer");
   });
 
   it('places annotations as GitHub takes them: levels, whole files on line 1, columns on one line only', () => {

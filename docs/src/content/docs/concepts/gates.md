@@ -63,7 +63,8 @@ information; an answer with `error` annotations says `"ok": false`.
 ```
 
 - **Exit codes:** 0 when `ok` is true, 1 when it is false. Any other exit is an error, not a verdict, and fails the
-  gate as one.
+  gate as one. Marquee then shows the summary of an answer the tool printed, such as "couldn't compare", or the
+  `says` of an `error` object, and checks nothing against the contract.
 - **Details** are self-contained: close every fence, no raw HTML, no heading above level 3. A report holding several
   gates may shorten them, and may place only the first 50 annotations on lines.
 - **Forward:** a reader ignores fields it doesn't know, in the answer and in its annotations and links, and treats a

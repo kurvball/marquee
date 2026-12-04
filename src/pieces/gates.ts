@@ -107,20 +107,29 @@ export function runGate(ctx: Context, gate: Gate, values: Readonly<Record<string
   }
   const saysOk = isObject(parsed.value) && typeof parsed.value.ok === 'boolean' ? parsed.value.ok : null;
   const ok = ran.status === 0 && saysOk !== false;
-  const verdict =
-    ran.status > 1 || ran.status < 0
-      ? `It exited with ${ran.status}: an error, not a verdict.`
-      : ran.status === 1
-        ? saysOk === true
-          ? 'It exited with 1, though its answer says "ok": true.'
-          : 'It exited with 1.'
-        : saysOk === false
-          ? 'It exited with 0, and its JSON says "ok": false.'
-          : 'It passed.';
-  const problem = answerProblem(parsed.value, /(?:^|\s)--gate(?=\s|=|$)/.test(command));
+  const erred = ran.status > 1 || ran.status < 0;
+  const error =
+    erred &&
+    isObject(parsed.value) &&
+    isObject(parsed.value.error) &&
+    typeof parsed.value.error.says === 'string'
+      ? oneLine(parsed.value.error.says)
+      : null;
+  const verdict = erred
+    ? `It exited with ${ran.status}: an error, not a verdict.${error === null ? '' : ` ${error}`}`
+    : ran.status === 1
+      ? saysOk === true
+        ? 'It exited with 1, though its answer says "ok": true.'
+        : 'It exited with 1.'
+      : saysOk === false
+        ? 'It exited with 0, and its JSON says "ok": false.'
+        : 'It passed.';
+  const problem = erred ? null : answerProblem(parsed.value, /(?:^|\s)--gate(?=\s|=|$)/.test(command));
   const why =
     problem === null ? verdict : `${verdict} Its gate answer doesn't match the contract: ${problem}`;
-  const { summary, ...more } = answerOf(parsed.value) ?? { summary: shortened(why) };
+  const { summary, ...more } = answerOf(parsed.value) ?? {
+    summary: shortened(error === null ? why : `Couldn't answer: ${error}`),
+  };
   return {
     gate: gate.name,
     ...more,

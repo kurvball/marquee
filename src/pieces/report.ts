@@ -10,7 +10,12 @@ export interface Gated {
   readonly details?: string;
   readonly annotations?: readonly Annotation[];
   readonly links?: readonly Link[];
+  readonly exit?: number;
 }
+
+const unanswered = (gate: Gated): boolean =>
+  !gate.ok && gate.exit !== undefined && (gate.exit > 1 || gate.exit < 0);
+const markOf = (gate: Gated): string => (gate.ok ? '✅' : unanswered(gate) ? '⚠️' : '❌');
 
 export interface CheckAnnotation {
   readonly path: string;
@@ -66,12 +71,21 @@ function shortened(details: string, room: number): string {
 export function reportOf(gates: readonly Gated[], name = 'Marquee'): Report {
   const failed = gates.filter((gate) => !gate.ok);
   const ok = failed.length === 0;
+  const silent = failed.filter(unanswered).length;
+  const said = [
+    ...(failed.length > silent
+      ? [`${failed.length - silent} of ${gates.length} ${gates.length === 1 ? 'gate fails' : 'gates fail'}`]
+      : []),
+    ...(silent > 0
+      ? [
+          failed.length > silent
+            ? `${silent} couldn't answer`
+            : `${silent} of ${gates.length} ${gates.length === 1 ? 'gate' : 'gates'} couldn't answer`,
+        ]
+      : []),
+  ];
   const title =
-    gates.length === 0
-      ? 'No gate ran'
-      : ok
-        ? `Every gate passes (${gates.length})`
-        : `${failed.length} of ${gates.length} ${gates.length === 1 ? 'gate fails' : 'gates fail'}`;
+    gates.length === 0 ? 'No gate ran' : ok ? `Every gate passes (${gates.length})` : said.join(', ');
   const links = gates.flatMap((gate) => (gate.links ?? []).map((link) => ({ gate: gate.gate, ...link })));
   const previews = links.filter((link) => link.kind === 'preview');
   const head = [
@@ -86,7 +100,7 @@ export function reportOf(gates: readonly Gated[], name = 'Marquee'): Report {
       : []),
     '| | Gate | Summary |',
     '| --- | --- | --- |',
-    ...gates.map((gate) => `| ${gate.ok ? '✅' : '❌'} | ${escaped(gate.gate)} | ${escaped(gate.summary)} |`),
+    ...gates.map((gate) => `| ${markOf(gate)} | ${escaped(gate.gate)} | ${escaped(gate.summary)} |`),
   ];
   const opened = [...failed, ...gates.filter((gate) => gate.ok)].filter(
     (gate) => gate.details || (gate.links ?? []).some((link) => link.kind !== 'preview'),
@@ -96,7 +110,7 @@ export function reportOf(gates: readonly Gated[], name = 'Marquee'): Report {
     const more = (gate.links ?? []).filter((link) => link.kind !== 'preview');
     return [
       '',
-      `<details${gate.ok ? '' : ' open'}><summary>${gate.ok ? '✅' : '❌'} ${gate.gate}: ${gate.summary}</summary>`,
+      `<details${gate.ok ? '' : ' open'}><summary>${markOf(gate)} ${gate.gate}: ${gate.summary}</summary>`,
       '',
       ...(gate.details ? [shortened(gate.details, room), ''] : []),
       ...(more.length > 0
