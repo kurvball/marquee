@@ -104,6 +104,14 @@ export class FileRecord implements RecordStore {
     return made;
   }
 
+  publishRelease(tag: string, _latest: boolean): void {
+    const at = this.now().toISOString();
+    this.data.releases = this.data.releases.map((release) =>
+      release.tag === tag ? { ...release, draft: false, publishedAt: release.publishedAt ?? at } : release,
+    );
+    this.save();
+  }
+
   asset(tag: string, name: string): string | null {
     const file = join(this.assets(tag), name);
     return existsSync(file) ? readFileSync(file, 'utf8') : null;

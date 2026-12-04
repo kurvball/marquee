@@ -1,13 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { tarballOf } from '../commands/plan.ts';
-import type { FilesUnit, NpmUnit, PagesUnit, Unit } from '../config/types.ts';
+import type { FilesUnit, NpmUnit, PagesUnit, StoreUnit, Unit } from '../config/types.ts';
 import { type Context, runCommand, withheld } from '../context.ts';
 import { sha256 } from '../json.ts';
 import type { Step } from '../plan.ts';
 import { managerOf } from '../pm.ts';
-import { quote, shown } from '../shell.ts';
+import { fill, quote, shown } from '../shell.ts';
 import { versionOfTag } from '../semver.ts';
+import { desktopSteps } from './desktop.ts';
+import { type Migration, migrationsOf } from './migrations.ts';
 
 export interface Artifact {
   readonly name: string;
@@ -33,6 +35,7 @@ export interface Work {
   readonly built: Built[];
   readonly kept: Kept[];
   readonly gates: { gate: string; ok: boolean; asset: string | null }[];
+  readonly migrations: Migration[];
 }
 
 export const workFolder = (ctx: Context, tag: string): string =>
@@ -166,10 +169,90 @@ export function unitSteps(
   if (unit.kind === 'npm') return npmSteps(ctx, unit, work);
   if (unit.kind === 'pages') return pagesSteps(ctx, unit, work);
   if (unit.kind === 'files') return filesSteps(ctx, unit, work);
+  if (unit.kind === 'electron' || unit.kind === 'tauri') return desktopSteps(ctx, unit, work);
+  if (unit.kind === 'migrations') {
+    const checks = [
+      ...(unit.orderCheck === null
+        ? []
+        : [{ command: unit.orderCheck, does: 'Apply the migrations in both orders, as the check says' }]),
+      ...(unit.previousCheck === null || previous === null
+        ? []
+        : [
+            {
+              command: fill(unit.previousCheck, { previous, head: work.tag }),
+              does: `Run ${previous}'s checks against this release's schema`,
+            },
+          ]),
+    ];
+    return [
+      ...checks.map((check): Step => ({
+        piece: 'migrations',
+        does: check.does,
+        shell: check.command,
+        act: () => {
+          const ran = runCommand(ctx, check.command);
+          if (ran.status !== 0) throw new Error(`${check.command} failed: ${tailOf(ran)}`);
+          return undefined;
+        },
+      })),
+      {
+        piece: 'migrations',
+        does: `Read ${unit.name}'s migrations by name, with their checksums and kinds`,
+        call:
+          unit.dir !== null
+            ? `${unit.dir}/**/*.sql`
+            : `${unit.manifest!.file}: ${unit.manifest!.list}[].${unit.manifest!.name}`,
+        act: () => {
+          const found = migrationsOf(ctx, unit);
+          work.migrations.push(...found);
+          return `${found.length} migrations.`;
+        },
+      },
+    ];
+  }
+  if (unit.kind === 'store') return storeSteps(ctx, unit, work, previous);
   return [];
 }
 
-export const RELEASED_KINDS: readonly string[] = ['npm', 'pages', 'files'];
+function storeSteps(ctx: Context, unit: StoreUnit, work: Work, previous: string | null): Step[] {
+  const sample = join(ctx.config.root, unit.sample);
+  const asset = `${unit.name}-sample${extname(unit.sample)}`;
+  return [
+    {
+      piece: 'migrations',
+      does: previous
+        ? `Open ${previous}'s sample ${unit.name} with this build, and this release's with ${previous}'s, as the check says`
+        : `Keep this release's sample ${unit.name}; there is no release before it to open it with`,
+      shell: fill(unit.check, { previous: `<${previous ?? 'none'}'s ${asset}>`, current: unit.sample }),
+      act: () => {
+        if (!existsSync(sample))
+          throw new Error(`${unit.sample} isn't there: each release keeps a sample ${unit.name}.`);
+        mkdirSync(work.out, { recursive: true });
+        const kept = join(work.out, asset);
+        copyFileSync(sample, kept);
+        const found = work.built.find((each) => each.unit === unit.name);
+        if (found) found.files.push(kept);
+        else work.built.push({ unit: unit.name, kind: unit.kind, files: [kept] });
+        if (previous === null) return 'Kept as the first sample.';
+        const before = ctx.record.download(previous, asset, join(work.out, 'previous'));
+        if (before === null) return `${previous} keeps no ${asset}: nothing to open.`;
+        const ran = runCommand(ctx, fill(unit.check, { previous: before, current: sample }));
+        if (ran.status !== 0) throw new Error(`${unit.name} doesn't open both ways: ${tailOf(ran)}`);
+        return `${previous}'s sample and this one open both ways.`;
+      },
+    },
+  ];
+}
+
+export const RELEASED_KINDS: readonly string[] = [
+  'npm',
+  'pages',
+  'files',
+  'electron',
+  'tauri',
+  'migrations',
+  'store',
+];
 
 export const filesIn = (folder: string): string[] =>
   existsSync(folder)

@@ -1,0 +1,44 @@
+{
+  "name": "fixture-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small Electron app that Marquee's tests and its hosted build release through beta and stable channels.",
+  "main": "main.cjs",
+  "scripts": {
+    "build:real": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "dev.acme.fixture",
+    "productName": "Fixture",
+    "directories": {
+      "output": "out/real"
+    },
+    "files": [
+      "main.cjs",
+      "index.html"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ]
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.acme.dev/fixture"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.3.4",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -69,6 +69,7 @@ export interface RecordStore {
   latestRelease(): Release | null;
   release(tag: string): Release | null;
   createRelease(release: NewRelease): Release;
+  publishRelease(tag: string, latest: boolean): void;
   asset(tag: string, name: string): string | null;
   download(tag: string, name: string, folder: string): string | null;
   pullRequest(number: number): PullRequest | null;

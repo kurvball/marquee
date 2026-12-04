@@ -189,6 +189,13 @@ export class GitHubRecord implements RecordStore {
     return made;
   }
 
+  publishRelease(tag: string, latest: boolean): void {
+    this.gh(
+      ['release', 'edit', tag, '--repo', this.repository, '--draft=false', `--latest=${latest}`],
+      `gh release edit ${tag}`,
+    );
+  }
+
   asset(tag: string, name: string): string | null {
     const ran = this.run('gh', [
       'release',

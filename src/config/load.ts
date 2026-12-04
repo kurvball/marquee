@@ -57,6 +57,13 @@ function parsed(file: string): Raw {
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const strs = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+
+const needsOf = (value: unknown): Record<string, string[]> =>
+  Array.isArray(value)
+    ? { '*': strs(value) }
+    : Object.fromEntries(
+        Object.entries((value ?? {}) as Record<string, unknown>).map(([os, names]) => [os, strs(names)]),
+      );
 const entries = (value: unknown): [string, Raw][] =>
   value && typeof value === 'object' ? (Object.entries(value) as [string, Raw][]) : [];
 
@@ -89,7 +96,9 @@ function unitOf(name: string, raw: Raw): Unit {
         targets: strs(raw.targets),
         build: String(raw.build),
         out: String(raw.out),
-        sign: sign ? { run: String(sign.run), custody: String(sign.custody), needs: strs(sign.needs) } : null,
+        sign: sign
+          ? { run: String(sign.run), custody: String(sign.custody), needs: needsOf(sign.needs) }
+          : null,
       };
     }
     case 'migrations': {
@@ -259,6 +268,14 @@ function crossProblems(config: Config): string[] {
       if (!ring.has(name))
         problems.push(`\`gates.${each.name}.rings\` names \`${name}\`, which isn't a ring.`);
     }
+  }
+  for (const each of config.custody) {
+    if (each.adapter === 'github-environment' && each.environment === null)
+      problems.push(
+        `\`custody.${each.name}\` is a \`github-environment\` custody, and names no \`environment\`.`,
+      );
+    if (each.adapter === 'secret-manager' && each.project === null)
+      problems.push(`\`custody.${each.name}\` is a \`secret-manager\` custody, and names no \`project\`.`);
   }
   for (const each of config.units) {
     if ((each.kind === 'electron' || each.kind === 'tauri') && each.sign && !custody.has(each.sign.custody))

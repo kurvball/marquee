@@ -1,0 +1,177 @@
+name: Marquee desktop
+
+on:
+  workflow_call:
+    inputs:
+      unit:
+        description: The desktop unit to build, from marquee.yaml.
+        type: string
+        required: true
+      identity:
+        description: The identity to build.
+        type: string
+        default: prod
+      targets:
+        description: 'The targets as a JSON list, one runner each: [{ "target": "linux-x64", "runs-on": "ubuntu-24.04" }, …].'
+        type: string
+        required: true
+      environment:
+        description: The GitHub environment whose secrets sign the builds, which marquee.yaml's custody names.
+        type: string
+        default: release
+      marquee:
+        description: The command that runs Marquee in the caller's checkout.
+        type: string
+        default: pnpm exec marquee
+      node-version:
+        description: The Node version to run it on.
+        type: string
+        default: '24'
+      install:
+        description: The command that installs the project's dependencies.
+        type: string
+        default: pnpm install --frozen-lockfile
+      prepare:
+        description: A command run after the install, from the checkout's root, before Marquee runs.
+        type: string
+        default: ''
+      working-directory:
+        description: The folder that holds marquee.yaml.
+        type: string
+        default: .
+      record:
+        description: Marquee's --record, such as file:record.json for a proof; empty for the repository's GitHub record.
+        type: string
+        default: ''
+
+jobs:
+  plan:
+    name: Is there a release to build?
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Install
+        working-directory: .
+        run: ${{ inputs.install }}
+      - name: Prepare
+        if: inputs.prepare != ''
+        working-directory: .
+        run: ${{ inputs.prepare }}
+      - name: Plan the release
+        id: plan
+        run: |
+          $MARQUEE release --json ${RECORD:+--record "$RECORD"} > plan.json || true
+          node -e 'const r = require("./plan.json"); if (!Array.isArray(r.steps)) { console.error(r.error ?? "Marquee planned nothing."); process.exit(1); }'
+          echo "go=$(node -p 'require("./plan.json").steps.length > 0')" >> "$GITHUB_OUTPUT"
+        env:
+          MARQUEE: ${{ inputs.marquee }}
+          RECORD: ${{ inputs.record }}
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(inputs.targets) }}
+    runs-on: ${{ matrix.runs-on }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Install
+        working-directory: .
+        run: ${{ inputs.install }}
+      - name: Prepare
+        if: inputs.prepare != ''
+        working-directory: .
+        run: ${{ inputs.prepare }}
+      - name: Build and sign this target, once, at the tag
+        run: $MARQUEE build "$UNIT" --identity "$IDENTITY" --target "$TARGET" --yes ${RECORD:+--record "$RECORD"}
+        env:
+          MARQUEE: ${{ inputs.marquee }}
+          UNIT: ${{ inputs.unit }}
+          IDENTITY: ${{ inputs.identity }}
+          TARGET: ${{ matrix.target }}
+          RECORD: ${{ inputs.record }}
+          MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
+          MARQUEE_SECRETS: ${{ toJSON(secrets) }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marquee-parts-${{ inputs.unit }}-${{ inputs.identity }}-${{ matrix.target }}
+          path: ${{ inputs.working-directory }}/.marquee/parts
+          include-hidden-files: true
+          if-no-files-found: error
+
+  seal:
+    name: Seal the release
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: write
+      deployments: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Install
+        working-directory: .
+        run: ${{ inputs.install }}
+      - name: Prepare
+        if: inputs.prepare != ''
+        working-directory: .
+        run: ${{ inputs.prepare }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: marquee-parts-${{ inputs.unit }}-${{ inputs.identity }}-*
+          merge-multiple: true
+          path: ${{ inputs.working-directory }}/.marquee/parts
+      - name: Release what the runners built, with its manifest
+        run: $MARQUEE release --yes ${RECORD:+--record "$RECORD"}
+        env:
+          MARQUEE: ${{ inputs.marquee }}
+          RECORD: ${{ inputs.record }}
+          GH_TOKEN: ${{ github.token }}
+          MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
+          MARQUEE_SECRETS: ${{ toJSON(secrets) }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marquee-release
+          path: ${{ inputs.working-directory }}/.marquee/out
+          include-hidden-files: true

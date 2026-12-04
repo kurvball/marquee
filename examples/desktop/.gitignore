@@ -1,0 +1,6 @@
+node_modules
+out/
+feed/
+record.json
+record.json.assets/
+.marquee/

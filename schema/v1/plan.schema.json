@@ -14,7 +14,7 @@
     },
     "command": {
       "type": "string",
-      "description": "The command that planned: `plan`, `version`, `release`, `docs` or `hotfix`."
+      "description": "The command that planned: `plan`, `promote`, `rollback`, `build`, `version`, `release`, `docs` or `hotfix`."
     },
     "ok": {
       "type": "boolean",

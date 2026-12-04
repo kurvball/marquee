@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../../schema/v1/config.schema.json
+lines:
+  release: release/{major}.{minor}
+units:
+  app:
+    kind: electron
+    identities: [prod]
+    targets: [linux-x64, linux-arm64, macos-arm64]
+    build: node scripts/build.mjs {identity} {target}
+    out: out/{identity}/{target}
+    sign: { run: 'node scripts/sign.mjs {out}', custody: release, needs: [FIXTURE_SIGNING_KEY] }
+targets:
+  feed: { adapter: electron-feed, store: dir, path: feed }
+rings:
+  beta:
+    hotfix: true
+    desktop: { unit: app, identity: prod, channels: [beta], feed: feed }
+  stable:
+    after: beta
+    approvers: [acme-owner]
+    desktop: { unit: app, identity: prod, channels: [latest], feed: feed }
+custody:
+  release: { adapter: github-environment, environment: release }

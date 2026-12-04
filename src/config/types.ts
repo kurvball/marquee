@@ -29,7 +29,7 @@ export interface ImageUnit {
 export interface Signing {
   readonly run: string;
   readonly custody: string;
-  readonly needs: readonly string[];
+  readonly needs: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface DesktopUnit {
@@ -121,7 +121,7 @@ export interface Forbid {
 
 export interface Custody {
   readonly name: string;
-  readonly adapter: 'github-environment' | 'secret-manager';
+  readonly adapter: 'github-environment' | 'secret-manager' | 'env';
   readonly environment: string | null;
   readonly project: string | null;
 }

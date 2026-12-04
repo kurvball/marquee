@@ -1,0 +1,26 @@
+name: Fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - examples/desktop/**
+      - src/pieces/desktop.ts
+      - .github/workflows/fixture.yml
+      - .github/workflows/marquee-desktop.yml
+
+jobs:
+  fixture:
+    name: The fixture app, built and signed on hosted runners
+    permissions:
+      contents: write
+      deployments: write
+    uses: ./.github/workflows/marquee-desktop.yml
+    with:
+      unit: app
+      targets: '[{ "target": "linux-x64", "runs-on": "ubuntu-24.04" }, { "target": "linux-arm64", "runs-on": "ubuntu-24.04-arm" }]'
+      environment: ''
+      marquee: node ${{ github.workspace }}/src/cli.ts
+      prepare: examples/desktop/scripts/hosted.sh "$GITHUB_WORKSPACE/fixture"
+      working-directory: fixture
+      record: file:record.json
