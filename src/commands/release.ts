@@ -14,7 +14,7 @@ import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
 import { artifactOf, filesIn, unitSteps, type Work, workFolder } from '../pieces/units.ts';
 import { environmentOf, lastRing, lineOf, productionOf, versionTags } from '../rings.ts';
-import { compareVersions, formatVersion, tagFor } from '../semver.ts';
+import { compareVersions, formatVersion, parseVersion, tagFor } from '../semver.ts';
 import { tarballOf } from './plan.ts';
 
 export type TagState = 'none' | 'here' | 'elsewhere';
@@ -25,6 +25,36 @@ export function tagState(ctx: Context, tag: string): TagState {
 }
 
 const hasOrigin = (ctx: Context): boolean => ctx.git.ok(['remote', 'get-url', 'origin']);
+
+const TRUSTED_NPM = '11.5.1';
+
+function npmAuthOf(ctx: Context): { says: string } | { refusal: Refusal } {
+  if (ctx.env.NODE_AUTH_TOKEN)
+    return {
+      says: 'With the token in NODE_AUTH_TOKEN. Trusted publishing needs no stored token: see the npm guide.',
+    };
+  if (!ctx.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
+    return {
+      refusal: {
+        gate: 'npm',
+        says: "NPM_PUBLISH is on, and this job has neither npm's trusted publishing (the workflow's `id-token: write`) nor a token in NODE_AUTH_TOKEN.",
+      },
+    };
+  }
+  const said = ctx.run('npm', ['--version']).stdout.trim();
+  const version = parseVersion(said);
+  const recent = version !== null && compareVersions(version, parseVersion(TRUSTED_NPM)!) >= 0;
+  return recent
+    ? {
+        says: "Through npm's trusted publishing, with this workflow's own identity and no stored token. npm adds provenance when the repository is public.",
+      }
+    : {
+        refusal: {
+          gate: 'npm',
+          says: `npm's trusted publishing needs npm ${TRUSTED_NPM} or later, and this job has ${said || 'no npm'}: install a newer one before the release.`,
+        },
+      };
+}
 
 function isPrivate(ctx: Context): boolean {
   const parsed = parseJson(
@@ -144,6 +174,8 @@ export function releasePlan(ctx: Context, acting = false): Plan {
       says: 'The checkout has uncommitted changes, which a build would carry: commit or stash them first.',
     });
   }
+  const npmAuth = npmOn ? npmAuthOf(ctx) : null;
+  if (npmAuth !== null && 'refusal' in npmAuth) refusals.push(npmAuth.refusal);
   if (npmOn && isPrivate(ctx)) {
     refusals.push({
       gate: 'npm',
@@ -320,6 +352,7 @@ export function releasePlan(ctx: Context, acting = false): Plan {
       piece: 'npm',
       does: `Publish ${tag} to npm under the dist-tag ${distTag}`,
       run: ['npm', 'publish', tarball, '--tag', distTag, '--access', 'public'],
+      ...(npmAuth !== null && 'says' in npmAuth ? { note: npmAuth.says } : {}),
       act: () => {
         const ran = ctx.run('npm', ['publish', tarball, '--tag', distTag, '--access', 'public'], {
           cwd: ctx.config.root,

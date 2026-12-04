@@ -19,6 +19,10 @@ on:
         description: Whether to release what the Version Packages pull request merged; false when another workflow, such as marquee-desktop.yml, releases it.
         type: boolean
         default: true
+      npm-auth:
+        description: "How npm publishing proves who it is: `trusted` (npm's trusted publishing, through this workflow's identity, with no stored token) or `token` (the NPM_TOKEN secret)."
+        type: string
+        default: trusted
     outputs:
       published:
         description: Whether this run made a release.
@@ -28,7 +32,7 @@ on:
         value: ${{ jobs.release.outputs.version }}
     secrets:
       NPM_TOKEN:
-        description: An npm token, read only while the NPM_PUBLISH variable is true.
+        description: An npm token, read only with npm-auth set to token while the NPM_PUBLISH variable is true.
         required: false
 
 jobs:
@@ -40,6 +44,7 @@ jobs:
       pull-requests: write
       actions: write
       deployments: write
+      id-token: write
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       version: ${{ steps.version.outputs.version }}
@@ -52,7 +57,10 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+          registry-url: ${{ inputs.npm-auth == 'token' && 'https://registry.npmjs.org' || '' }}
+      - name: An npm that can publish through trusted publishing
+        if: vars.NPM_PUBLISH == 'true' && inputs.npm-auth == 'trusted'
+        run: npm install --global npm@11.21.3
       - run: pnpm install --frozen-lockfile
       - run: |
           git config user.name "github-actions[bot]"
@@ -71,7 +79,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
           NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ inputs.npm-auth == 'token' && secrets.NPM_TOKEN || '' }}
       - name: The version this commit holds
         id: version
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"

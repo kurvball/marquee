@@ -47,7 +47,7 @@ const run = (dir: string, yes: boolean, env: Record<string, string> = {}, runner
     ...(JSON.parse(said.out) as {
       outcome: string;
       refusals: { gate: string; says: string }[];
-      steps: { does: string }[];
+      steps: { does: string; note?: string }[];
     }),
   };
 };
@@ -103,10 +103,12 @@ describe('a release that stopped halfway', () => {
 });
 
 describe('npm', () => {
+  const TRUSTED = { NPM_PUBLISH: 'true', ACTIONS_ID_TOKEN_REQUEST_URL: 'https://token.actions.example/' };
   const npm =
-    (calls: string[], published: boolean): Runner =>
+    (calls: string[], published: boolean, version = '11.21.3'): Runner =>
     (program, args, options) => {
       if (program !== 'npm') return spawnRunner(program, args, options);
+      if (args[0] === '--version') return { status: 0, stdout: `${version}\n`, stderr: '' };
       if (args[0] === 'view' || args[0] === 'publish')
         calls.push(args.join(' ').replace(/\/[^ ]*\/(acme-lib-[^ ]*\.tgz)/, '<work>/$1'));
       if (args[0] === 'view') return { status: 0, stdout: published ? '1.1.0\n' : '', stderr: '' };
@@ -117,7 +119,7 @@ describe('npm', () => {
   it('publishes the tarball the release built, under latest on main', () => {
     const { lib } = library();
     const calls: string[] = [];
-    expect(run(lib.dir, true, { NPM_PUBLISH: 'true' }, npm(calls, false))).toMatchObject({ outcome: 'done' });
+    expect(run(lib.dir, true, TRUSTED, npm(calls, false))).toMatchObject({ outcome: 'done' });
     expect(calls).toEqual([
       'view @acme/lib@1.1.0 version',
       'publish <work>/acme-lib-1.1.0.tgz --tag latest --access public',
@@ -129,21 +131,46 @@ describe('npm', () => {
     run(lib.dir, true);
     execFileSync('rm', ['-rf', join(lib.dir, '.marquee')]);
     const calls: string[] = [];
-    const planned = run(lib.dir, false, { NPM_PUBLISH: 'true' }, npm(calls, false));
+    const planned = run(lib.dir, false, TRUSTED, npm(calls, false));
     expect(planned.steps.map((step) => step.does)).toEqual([
       "Download acme-lib-1.1.0.tgz from v1.1.0's Release, and check it against its SHA256SUMS",
       'Publish v1.1.0 to npm under the dist-tag latest',
     ]);
-    expect(run(lib.dir, true, { NPM_PUBLISH: 'true' }, npm(calls, false))).toMatchObject({ outcome: 'done' });
+    expect(run(lib.dir, true, TRUSTED, npm(calls, false))).toMatchObject({ outcome: 'done' });
     expect(calls.at(-1)).toBe('publish <work>/acme-lib-1.1.0.tgz --tag latest --access public');
   });
 
   it('refuses to publish a private package', () => {
     const { lib } = library('units:\n  package: { kind: npm }\n', { private: true });
-    expect(run(lib.dir, false, { NPM_PUBLISH: 'true' }, npm([], false)).refusals).toEqual([
+    expect(run(lib.dir, false, TRUSTED, npm([], false)).refusals).toEqual([
       {
         gate: 'npm',
         says: 'NPM_PUBLISH is on, but package.json says "private": true: take it out to publish.',
+      },
+    ]);
+  });
+
+  it("publishes through npm's trusted publishing, or a token, and refuses a job with neither or an old npm", () => {
+    const { lib } = library();
+    const notes = (env: Record<string, string>, version?: string) =>
+      run(lib.dir, false, env, npm([], false, version)).steps.find((step) => step.does.startsWith('Publish'))
+        ?.note;
+    expect(notes(TRUSTED)).toBe(
+      "Through npm's trusted publishing, with this workflow's own identity and no stored token. npm adds provenance when the repository is public.",
+    );
+    expect(notes({ NPM_PUBLISH: 'true', NODE_AUTH_TOKEN: 'a token' })).toContain(
+      'With the token in NODE_AUTH_TOKEN.',
+    );
+    expect(run(lib.dir, false, { NPM_PUBLISH: 'true' }, npm([], false)).refusals).toEqual([
+      {
+        gate: 'npm',
+        says: "NPM_PUBLISH is on, and this job has neither npm's trusted publishing (the workflow's `id-token: write`) nor a token in NODE_AUTH_TOKEN.",
+      },
+    ]);
+    expect(run(lib.dir, false, TRUSTED, npm([], false, '10.9.2')).refusals).toEqual([
+      {
+        gate: 'npm',
+        says: "npm's trusted publishing needs npm 11.5.1 or later, and this job has 10.9.2: install a newer one before the release.",
       },
     ]);
   });
