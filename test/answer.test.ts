@@ -124,9 +124,9 @@ describe('marquee check, composing answers', () => {
   });
 
   it("tells an error from a verdict by its exit code, says why an answer that claims v1 is malformed, and reads a tool's own JSON as it is", () => {
-    const gate = (code: number, answer: object) => {
+    const gate = (code: number, answer: object, extra = '') => {
       const made = project(
-        `node -e "console.log(JSON.stringify(${JSON.stringify(answer).replaceAll('"', '\\"')})); process.exit(${code})"`,
+        `node -e "console.log(JSON.stringify(${JSON.stringify(answer).replaceAll('"', '\\"')})); process.exit(${code})"${extra}`,
       );
       const said = cli(made.dir, ['check', '--json', '--record', 'file:record.json', '--base', 'base']);
       const value = JSON.parse(said.out) as { gates: { ok: boolean; says: string; summary: string }[] };
@@ -155,5 +155,11 @@ describe('marquee check, composing answers', () => {
       says: 'It passed.',
       summary: 'It passed.',
     });
+    expect(gate(0, { v: 1, ok: true }).says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
+    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.' }, ' -- --gate').says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
   });
 });

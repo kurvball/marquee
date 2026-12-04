@@ -1,24 +1,25 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { parse } from 'yaml';
 import { isObject, parseJson } from '../json.ts';
-import { execArgs, type Manager } from '../pm.ts';
+import { execArgs } from '../pm.ts';
 import { compareVersions, parseVersion } from '../semver.ts';
+import {
+  ASIDE,
+  asRecord,
+  type Command,
+  EXPRESSION,
+  type Found,
+  leftAlone,
+  linesOf,
+  pagesUnit,
+  read,
+  type Repository,
+  type Seen,
+  type Step,
+  usesOf,
+  workflowsOf,
+} from './workflows.ts';
 
-export interface Found {
-  readonly what: string;
-  readonly from: string;
-  readonly becomes: string | null;
-  readonly note?: string;
-}
-
-export interface Repository {
-  readonly root: string;
-  readonly files: readonly string[];
-  readonly remote: readonly string[];
-  readonly main: string;
-  readonly manager: Manager;
-}
+export type { Found, Repository } from './workflows.ts';
 
 export interface Detected {
   readonly config: Record<string, unknown>;
@@ -26,85 +27,33 @@ export interface Detected {
   readonly read: readonly string[];
 }
 
-interface Step {
-  readonly run: string | null;
-  readonly uses: string | null;
-  readonly with: Readonly<Record<string, unknown>>;
-}
-
-interface Workflow {
-  readonly file: string;
-  readonly branches: readonly string[];
-  readonly jobs: readonly (readonly Step[])[];
-}
-
-interface Command {
-  readonly run: string;
-  readonly from: string;
-}
-
-interface Seen {
-  readonly repo: Repository;
-  readonly pkg: Record<string, unknown> | null;
-  readonly workflows: readonly Workflow[];
-  readonly commands: readonly Command[];
-  readonly found: Found[];
-}
-
 const HASH = /['"`]([0-9a-f]{64})['"`]/g;
 const NODE_FILE = /\bnode\s+(?:--\S+\s+)*([\w./-]+\.[mc]?[jt]s)\b/g;
-const INSTALL = /^(?:(?:pnpm|npm|yarn)\s+(?:install|ci)\b|corepack\b)/;
 const FORMATTER = /^(?:(?:pnpm|yarn)\s+exec\s+|npx\s+(?:--no-install\s+)?)?(?:prettier|biome|dprint)\b/;
 const MARKER =
-  /<Since v=|"x-added-in":|\bsince:\s*['"]?(?:\d+\.\d+\.\d+|unreleased)\b|^\s*added:\s*['"]?(?:\d+\.\d+\.\d+|unreleased)\b/m;
+  /<Since v=|"x-added-in":|\bsince:\s*(['"])(?:\d+\.\d+\.\d+|unreleased)\1|^\s*added:\s*['"]?(?:\d+\.\d+\.\d+|unreleased)\b/m;
 const MARKED = /\.(?:md|mdx|json|ya?ml)$/;
-const ASIDE = /(?:^|\/)(?:node_modules|test|tests|fixtures|__fixtures__|\.changeset)\//;
-const EXPRESSION = /\$\{\{.*?\}\}/g;
-const PROSE = /(?:^|\/)(?:[A-Z][A-Z0-9_-]*\.mdx?|package\.json)$/;
+const PROSE =
+  /(?:^|\/)(?:[A-Z][A-Z0-9_-]*\.mdx?|package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock)$/;
 const GUIDE = /^(.*\/)?upgrade\/(v?)(\d+)((?:\.\d+)*)\.(mdx?)$/;
+const SHELL = /[\\<>;|$`]/;
+const HELD = '\u{FFFC}';
 
 const TOOLS = [
   { name: 'ashlar', package: '@kurvball/ashlar', check: /\bashlar\s+check\b/, gate: '1.8.0' },
 ] as const;
 
-const asRecord = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
-const listOf = (value: unknown): string[] =>
-  Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
-const usesOf = (step: Step, action: string): boolean => step.uses?.split('@')[0] === action;
-
-function read(root: string, file: string): string | null {
-  const path = join(root, file);
-  return existsSync(path) && statSync(path).isFile() ? readFileSync(path, 'utf8') : null;
-}
-
-function workflowsOf(repo: Repository, found: Found[]): Workflow[] {
-  return repo.files
-    .filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file))
-    .toSorted()
-    .flatMap((file) => {
-      let parsed: unknown = null;
-      try {
-        parsed = parse(read(repo.root, file) ?? '');
-      } catch {
-        found.push({ what: "A workflow that isn't YAML", from: file, becomes: null });
-        return [];
-      }
-      if (!isObject(parsed)) return [];
-      const push = asRecord(asRecord(parsed.on).push);
-      const jobs = Object.values(asRecord(parsed.jobs)).map((job) => {
-        const steps = asRecord(job).steps;
-        return (Array.isArray(steps) ? steps : []).map((step): Step => {
-          const each = asRecord(step);
-          return {
-            run: typeof each.run === 'string' ? each.run : null,
-            uses: typeof each.uses === 'string' ? each.uses : null,
-            with: asRecord(each.with),
-          };
-        });
-      });
-      return [{ file, branches: listOf(push.branches), jobs }];
-    });
-}
+const NO_BASELINE = [
+  {
+    path: 'ashlar.baseline.json',
+    why: 'This repository passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.',
+  },
+  {
+    path: 'ashlar.config.ts',
+    matches: 'baseline',
+    why: 'This repository passes every Ashlar rule with no baseline, so its Ashlar config names none.',
+  },
+] as const;
 
 function scriptsOf(pkg: Record<string, unknown> | null): Record<string, string> {
   return Object.fromEntries(
@@ -120,14 +69,11 @@ function expanded(seen: Seen, run: string): string {
   return named !== null && scripts[named[1]!] !== undefined ? scripts[named[1]!]! : run;
 }
 
-function filesRun(seen: Seen): { file: string; from: string }[] {
+function filesRun(seen: Seen): string[] {
   const all = seen.commands.flatMap((command) =>
-    [...command.run.matchAll(NODE_FILE)].map((match) => ({
-      file: match[1]!.replace(/^\.\//, ''),
-      from: command.from,
-    })),
+    [...command.run.matchAll(NODE_FILE)].map((match) => match[1]!.replace(/^\.\//, '')),
   );
-  return all.filter((each, i) => all.findIndex((other) => other.file === each.file) === i);
+  return [...new Set(all)];
 }
 
 function dependencyVersion(pkg: Record<string, unknown> | null, name: string): string | null {
@@ -141,6 +87,20 @@ const atLeast = (version: string | null, least: string): boolean => {
   return have !== null && compareVersions(have, parseVersion(least)!) >= 0;
 };
 
+function rootIsPackage(seen: Seen): boolean {
+  if (seen.pkg?.workspaces !== undefined) return false;
+  const text = read(seen.repo.root, 'pnpm-workspace.yaml');
+  if (text === null) return true;
+  let parsed: unknown = null;
+  try {
+    parsed = parse(text);
+  } catch {
+    return true;
+  }
+  const packages = asRecord(parsed).packages;
+  return Array.isArray(packages) && packages.some((each) => each === '.' || each === './');
+}
+
 function npmUnit(seen: Seen): Record<string, unknown> | null {
   const { pkg } = seen;
   if (pkg === null || typeof pkg.name !== 'string' || typeof pkg.version !== 'string') return null;
@@ -152,7 +112,15 @@ function npmUnit(seen: Seen): Record<string, unknown> | null {
   const publisher = seen.workflows.find((workflow) => workflow.jobs.some((steps) => steps.some(publishes)));
   const hidden = pkg.private === true;
   if (hidden && publisher === undefined) return null;
-
+  if (hidden && !rootIsPackage(seen)) {
+    seen.found.push({
+      what: `A private root, ${pkg.name}, over a workspace of packages`,
+      from: publisher?.file ?? 'package.json',
+      becomes: null,
+      note: 'Marquee releases one version per repository: write the `npm` unit for the package it releases, with its `dir`.',
+    });
+    return null;
+  }
   seen.found.push({
     what: `The npm package ${pkg.name}`,
     from: publisher?.file ?? 'package.json',
@@ -183,90 +151,35 @@ function packagesInside(seen: Seen): void {
   }
 }
 
-function domainOf(seen: Seen): string | null {
-  const homepage = seen.pkg?.homepage;
-  if (typeof homepage === 'string' && URL.canParse(homepage)) {
-    const host = new URL(homepage).hostname;
-    if (!host.endsWith('.github.io') && host !== 'github.com') return host;
-  }
-  const cname = seen.repo.files
-    .filter((file) => /(?:^|\/)CNAME$/.test(file) && !ASIDE.test(file))
-    .toSorted((a, b) => a.length - b.length)[0];
-  const text = cname === undefined ? null : read(seen.repo.root, cname);
-  return text?.trim().split('\n')[0] || null;
-}
-
-function pagesUnit(seen: Seen): Record<string, unknown> | null {
-  for (const workflow of seen.workflows) {
-    if (!workflow.jobs.some((steps) => steps.some((step) => usesOf(step, 'actions/deploy-pages')))) continue;
-    for (const steps of workflow.jobs) {
-      const at = steps.findIndex((step) => usesOf(step, 'actions/upload-pages-artifact'));
-      if (at === -1) continue;
-      const path = steps[at]!.with.path;
-      const out = (typeof path === 'string' ? path : '_site').replace(/^\.\//, '').replace(/\/+$/, '');
-      const build = steps
-        .slice(0, at)
-        .map((step) => step.run?.trim() ?? '')
-        .findLast((run) => run !== '' && !INSTALL.test(run));
-      if (build === undefined || build.includes('\n')) {
-        seen.found.push({
-          what: `GitHub Pages from ${out}`,
-          from: workflow.file,
-          becomes: null,
-          note: 'Its build is not one command: write `units.docs.build` yourself.',
-        });
-        return null;
-      }
-      const domain = domainOf(seen);
-      seen.found.push({
-        what: `GitHub Pages, built by \`${build}\` into ${out}`,
-        from: workflow.file,
-        becomes: 'units.docs',
-      });
-      return { kind: 'pages', build, out, ...(domain === null ? {} : { domain }) };
-    }
-  }
-  return null;
-}
-
-function shapeOf(name: string | undefined): string | null {
-  if (name === undefined) return null;
-  const shapes: readonly [RegExp, string][] = [
-    [/^(v?)\d+\.x$/, '$1{major}.x'],
-    [/^(v?)\d+\.\d+(\.x)?$/, '$1{major}.{minor}$2'],
-    [/^(v?)\d+$/, '$1{major}'],
-  ];
-  const shape = shapes.find(([pattern]) => pattern.test(name));
-  return shape === undefined ? null : name.replace(shape[0], shape[1]);
-}
-
-function linesOf(seen: Seen): Record<string, unknown> | null {
-  const lines: Record<string, unknown> = {};
-  if (seen.repo.main !== 'main') lines.main = seen.repo.main;
-  const globbed = seen.workflows.flatMap((workflow) =>
-    workflow.branches
-      .filter((branch) => /^[^*]+\*$/.test(branch))
-      .map((glob) => ({ glob, from: workflow.file })),
-  );
-  const first = globbed[0];
-  if (first !== undefined) {
-    const prefix = first.glob.slice(0, -1);
-    const existing = seen.repo.remote
-      .filter((branch) => branch.startsWith(prefix))
-      .map((b) => b.slice(prefix.length));
-    const shape = existing.map(shapeOf).find((each) => each !== null);
-    lines.release = `${prefix}${shape ?? '{major}.x'}`;
-    const files = [...new Set(globbed.filter((each) => each.glob === first.glob).map((each) => each.from))];
-    seen.found.push({
-      what: `Release lines on \`${first.glob}\``,
-      from: files.join(', '),
-      becomes: `lines.release: ${String(lines.release)}`,
-      ...(shape === undefined
-        ? { note: `No ${first.glob} branch exists yet, so lines are named ${String(lines.release)}.` }
-        : {}),
-    });
-  }
-  return Object.keys(lines).length === 0 ? null : lines;
+function rehearseGate(seen: Seen, gates: Record<string, Record<string, unknown>>): void {
+  const compare = seen.commands
+    .filter((command) => /\brehearse\s+compare\b/.test(command.run))
+    .toSorted((a, b) => Number(/--base\b/.test(b.run)) - Number(/--base\b/.test(a.run)))[0];
+  if (compare === undefined) return;
+  const line = compare.run
+    .replace(/[ \t]*\\\r?\n\s*/g, ' ')
+    .replace(EXPRESSION, HELD)
+    .split('\n')
+    .find((each) => /\brehearse\s+compare\b/.test(each))!;
+  const tail = /\brehearse\s+compare\b(.*)$/.exec(line)![1]!.split(/\s(?:&&|\|\|)\s/)[0]!;
+  const based = /--base(?:=|\s+)\S+/.test(tail)
+    ? tail.replace(/--base(?:=|\s+)\S+/, '--base {base}')
+    : ` --base {base}${tail}`;
+  const left = SHELL.test(based) || based.includes(HELD);
+  seen.found.push({
+    what: '`rehearse compare`',
+    from: compare.from,
+    becomes: left ? null : 'gates.rehearse',
+    ...(left
+      ? { note: 'It reads a GitHub expression or the shell besides its base: write the gate yourself.' }
+      : {}),
+  });
+  if (left) return;
+  const json = /\s--json\b/.test(based) ? '' : ' --json';
+  gates.rehearse = {
+    at: ['pr'],
+    run: `${execArgs(seen.repo.manager, 'rehearse', []).join(' ')} compare${based.trimEnd()}${json}`,
+  };
 }
 
 function toolGates(seen: Seen): Record<string, Record<string, unknown>> {
@@ -297,46 +210,9 @@ function toolGates(seen: Seen): Record<string, Record<string, unknown>> {
         : {}),
     });
   }
-  const compare = seen.commands
-    .filter((command) => /\brehearse\s+compare\b/.test(command.run))
-    .toSorted((a, b) => Number(/--base\b/.test(b.run)) - Number(/--base\b/.test(a.run)))[0];
-  if (compare !== undefined) {
-    const line = compare.run
-      .replace(EXPRESSION, '\u0000')
-      .split('\n')
-      .find((each) => /\brehearse\s+compare\b/.test(each))!;
-    const tail = /\brehearse\s+compare\b(.*)$/.exec(line)![1]!.split(/\s(?:&&|;|\|\|?)\s/)[0]!;
-    const based = /--base(?:=|\s+)\S+/.test(tail)
-      ? tail.replace(/--base(?:=|\s+)\S+/, '--base {base}')
-      : ` --base {base}${tail}`;
-    const left = based.includes('\u0000');
-    const json = /\s--json\b/.test(based) ? '' : ' --json';
-    seen.found.push({
-      what: '`rehearse compare`',
-      from: compare.from,
-      becomes: left ? null : 'gates.rehearse',
-      ...(left ? { note: 'It reads a GitHub expression besides its base: write the gate yourself.' } : {}),
-    });
-    if (!left)
-      gates.rehearse = {
-        at: ['pr'],
-        run: `${execArgs(seen.repo.manager, 'rehearse', []).join(' ')} compare${based.trimEnd()}${json}`,
-      };
-  }
+  rehearseGate(seen, gates);
   return gates;
 }
-
-const NO_BASELINE = [
-  {
-    path: 'ashlar.baseline.json',
-    why: 'This repository passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.',
-  },
-  {
-    path: 'ashlar.config.ts',
-    matches: 'baseline',
-    why: 'This repository passes every Ashlar rule with no baseline, so its Ashlar config names none.',
-  },
-] as const;
 
 interface BuiltIns {
   readonly reserved: string[];
@@ -355,11 +231,12 @@ function builtIns(seen: Seen): BuiltIns {
   let reserved: string[] = [];
   let upgradeDir: { dir: string; from: string } | null = null;
   let forbid: Record<string, string>[] = [];
-  for (const { file } of filesRun(seen)) {
+  for (const file of filesRun(seen)) {
     const text = read(seen.repo.root, file);
     if (text === null) continue;
     const hashes = [...new Set([...text.matchAll(HASH)].map((match) => match[1]!))];
-    if (hashes.length > 0 && reserved.length === 0 && /name/i.test(text)) {
+    const guards = /createHash\(\s*['"]sha256['"]\s*\)/.test(text) && /reserved|private/i.test(text);
+    if (hashes.length > 0 && guards && reserved.length === 0) {
       reserved = hashes;
       seen.found.push({
         what: `${hashes.length} reserved ${hashes.length === 1 ? 'name' : 'names'}, as SHA-256 hashes`,
@@ -398,12 +275,17 @@ function versionScript(seen: Seen): Command | null {
   for (const workflow of seen.workflows)
     for (const steps of workflow.jobs)
       for (const step of steps) {
-        const script = step.with['version-script'];
-        if (usesOf(step, 'changesets/action') && typeof script === 'string')
-          return { run: expanded(seen, script), from: `${workflow.file}, its version-script` };
+        if (!usesOf(step, 'changesets/action')) continue;
+        for (const input of ['version-script', 'version']) {
+          const script = step.with[input];
+          if (typeof script === 'string')
+            return { run: expanded(seen, script), from: `${workflow.file}, its ${input}` };
+        }
       }
   const script = scriptsOf(seen.pkg)['release:version'];
-  return script === undefined ? null : { run: script, from: 'package.json scripts.release:version' };
+  return script === undefined
+    ? null
+    : { run: expanded(seen, script), from: 'package.json scripts.release:version' };
 }
 
 function changelogOf(seen: Seen): { format: string | null; targets: string[] } {
@@ -504,43 +386,7 @@ function sinceOf(seen: Seen, targets: readonly string[]): string[] {
   return ordered;
 }
 
-function leftAlone(seen: Seen): void {
-  const kinds: readonly [RegExp, string, string][] = [
-    [
-      /\belectron-builder\b/,
-      'electron-builder',
-      'An `electron` unit needs its identities, targets and signing: see "Ship a desktop app".',
-    ],
-    [
-      /\btauri-apps\/tauri-action\b|\btauri\s+build\b/,
-      'A Tauri build',
-      'A `tauri` unit needs its identities, targets and signing: see "Ship a desktop app".',
-    ],
-    [
-      /\bdocker\s+(?:build|buildx)\b|\bdocker\/build-push-action\b|\bgcloud\s+builds\s+submit\b/,
-      'A container image',
-      'An `image` unit prints its image and digest: see "Ship servers and a database".',
-    ],
-    [
-      /\bgcloud\s+run\s+deploy\b|\bdeploy-cloudrun\b/,
-      'A Cloud Run deploy',
-      'Rings and a `cloud-run` target take it over: see "Ship servers and a database".',
-    ],
-  ];
-  const texts = seen.workflows.map((workflow) => ({
-    file: workflow.file,
-    text: workflow.jobs
-      .flatMap((steps) => steps.map((step) => `${step.uses ?? ''} ${step.run ?? ''}`))
-      .join('\n'),
-  }));
-  for (const [pattern, what, note] of kinds) {
-    const where = texts.find((each) => pattern.test(each.text));
-    if (where !== undefined) seen.found.push({ what, from: where.file, becomes: null, note });
-  }
-}
-
-export function detect(repo: Repository): Detected {
-  const found: Found[] = [];
+export function detect(repo: Repository, found: Found[] = []): Detected {
   const text = read(repo.root, 'package.json');
   const parsed = text === null ? null : parseJson(text);
   const pkg = parsed?.ok && isObject(parsed.value) ? parsed.value : null;

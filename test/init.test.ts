@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { yamlOf } from '../src/commands/init.ts';
 import { validatorFor } from '../src/config/schema.ts';
 import { cli, repo, type Repo } from './helpers.ts';
 
@@ -96,7 +97,7 @@ const LIBRARY = {
   '.github/workflows/ci.yml': CI,
   '.github/workflows/release.yml': RELEASE,
   '.github/workflows/docs.yml': DOCS,
-  'scripts/private-names.ts': `const RESERVED = ['${HASH_A}', '${HASH_B}', '${HASH_A}'];\nexport const names = RESERVED;\n`,
+  'scripts/private-names.ts': `import { createHash } from 'node:crypto';\nconst RESERVED = new Set(['${HASH_A}', '${HASH_B}', '${HASH_A}']);\nexport const reserved = (word: string) => RESERVED.has(createHash('sha256').update(word).digest('hex'));\n`,
   'scripts/upgrade-guide.ts': "export const UPGRADE = 'docs/src/content/docs/upgrade/';\n",
   'scripts/no-baseline.ts': "export const FILE = 'ashlar.baseline.json';\n",
   'docs/since.json': '{ "init": "unreleased" }\n',
@@ -197,14 +198,135 @@ describe('marquee init', () => {
     expect(readFileSync(join(lib.dir, 'marquee.yaml'), 'utf8')).toBe(text);
   });
 
-  it('writes elsewhere with --config, from a folder inside the repository', () => {
+  it("writes another name at the root with --config, and refuses a folder where init's paths would mean another place", () => {
     const lib = repo(LIBRARY);
     repos.push(lib);
-    const said = cli(join(lib.dir, 'docs'), ['init', '--config', 'draft.yaml', '--yes']);
+    const inside = cli(join(lib.dir, 'docs'), ['init', '--config', 'draft.yaml', '--yes']);
+    expect(inside.code).toBe(1);
+    expect(inside.out).toContain("draft.yaml isn't at the repository's root");
+    expect(existsSync(join(lib.dir, 'docs', 'draft.yaml'))).toBe(false);
+    const said = cli(join(lib.dir, 'docs'), ['init', '--config', '../marquee.draft.yaml', '--yes']);
     expect(said.code).toBe(0);
-    expect(said.out).toContain('Write draft.yaml');
-    expect(existsSync(join(lib.dir, 'docs', 'draft.yaml'))).toBe(true);
+    expect(existsSync(join(lib.dir, 'marquee.draft.yaml'))).toBe(true);
     expect(existsSync(join(lib.dir, 'marquee.yaml'))).toBe(false);
+  });
+
+  it('writes nothing when it finds nothing', () => {
+    const bare = repo({ 'README.md': '# A note\n' });
+    repos.push(bare);
+    const { json } = init(bare.dir, '--yes');
+    expect(json.outcome).toBe('nothing');
+    expect(existsSync(join(bare.dir, 'marquee.yaml'))).toBe(false);
+  });
+
+  it('keeps strings as they are when it tightens the flow lists', () => {
+    const text = yamlOf({
+      gates: { odd: { at: ['pr'], run: 'x --note "at: [ pr ]"' } },
+      changelog: { format: 'fmt since: [ x ]' },
+      docs: { since: ['a ]b', 'docs'] },
+    });
+    expect(parse(text)).toEqual({
+      gates: { odd: { at: ['pr'], run: 'x --note "at: [ pr ]"' } },
+      changelog: { format: 'fmt since: [ x ]' },
+      docs: { since: ['a ]b', 'docs'] },
+    });
+    expect(text).toContain('odd: { at: [pr], run:');
+  });
+
+  it('reads a workflow as it runs: its working directory, expressions, steps after the build, and other inputs', () => {
+    const site = repo({
+      'package.json': pkg({
+        name: 'site',
+        version: '1.0.0',
+        private: true,
+        homepage: 'https://www.npmjs.com/package/site',
+        workspaces: ['packages/*'],
+        scripts: { 'version-packages': 'changeset version && prettier --write CHANGELOG.md' },
+      }),
+      'site/CNAME': 'Docs.Example.COM\r\nother.example.com\r\n',
+      'package-lock.json': '{ "x-added-in": "1.0.0" }\n',
+      'docs/café/b.md': '<Since v="1.0.0" /> A page.\n',
+      'scripts/fetch.mjs': `const filename = 'tool.tgz';\nconst sum = '${HASH_A}';\n`,
+      '.github/workflows/pages.yml': `on:
+  push:
+    branches: [main, 'feature/*', 'release/**']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm ci
+      - run: npm run build
+        working-directory: site
+      - run: touch site/out/.nojekyll
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/out
+      - uses: actions/deploy-pages@v4
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: node scripts/fetch.mjs
+      - uses: changesets/action@v1
+        with:
+          version: npm run version-packages
+          publish: npx changeset publish
+      - run: |
+          npx rehearse compare \\
+            --base origin/main --out report
+      - run: npx rehearse compare --base origin/main > report.json
+`,
+    });
+    repos.push(site);
+    const { json, config } = init(site.dir);
+    expect(config.lines).toEqual({ release: 'release/{major}.x' });
+    expect(config.units).toEqual({
+      docs: { kind: 'pages', build: 'cd site && npm run build', out: 'site/out', domain: 'docs.example.com' },
+    });
+    expect(config.gates).toEqual({
+      rehearse: { at: ['pr'], run: 'npx --no-install rehearse compare --base {base} --out report --json' },
+    });
+    expect(config.names).toBeUndefined();
+    expect(config.changelog).toEqual({ format: 'prettier --write CHANGELOG.md' });
+    expect(config.docs).toEqual({ since: ['docs/café'] });
+    const left = json.facts.found.filter((each) => each.becomes === null).map((each) => each.what);
+    expect(left).toContain('Pushes to `feature/*`');
+    expect(left).toContain('A private root, site, over a workspace of packages');
+  });
+
+  it('leaves a Pages build that reads a GitHub expression, takes no domain from a code host, and maps ./ to the root', () => {
+    const pages = (run: string): string => `on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ${run}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./
+      - uses: actions/deploy-pages@v4
+`;
+    const jekyll = repo({
+      '.github/workflows/pages.yml': pages(
+        'bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"',
+      ),
+    });
+    const plain = repo({
+      'package.json': pkg({
+        name: 'p',
+        version: '1.0.0',
+        private: true,
+        homepage: 'https://github.com/acme/p',
+      }),
+      '.github/workflows/pages.yml': pages('make site'),
+    });
+    repos.push(jekyll, plain);
+    const left = init(jekyll.dir);
+    expect(left.config).toEqual({});
+    expect(left.json.facts.found[0]).toMatchObject({
+      becomes: null,
+      note: expect.stringContaining('GitHub expression'),
+    });
+    expect(init(plain.dir).config.units).toEqual({ docs: { kind: 'pages', build: 'make site', out: '.' } });
   });
 
   it("runs the tool from its own entry point in the tool's repository, and with --json before the gate answer", () => {
@@ -279,6 +401,17 @@ jobs:
     expect(text).toContain('It found nothing it releases.');
     expect(text).toContain('It leaves these for you:');
     expect(text).toContain('see "Ship a desktop app"');
+  });
+
+  it('takes main or master as main when origin names no default branch, and the branch it is on only last', () => {
+    const lib = repo({ 'package.json': pkg({ name: '@acme/lib', version: '1.0.0' }) });
+    repos.push(lib);
+    lib.git('switch', '-q', '-c', 'setup-marquee');
+    expect(init(lib.dir).config.lines).toBeUndefined();
+    lib.git('branch', '-q', '-m', 'main', 'trunk');
+    const { json, config } = init(lib.dir);
+    expect(config.lines).toEqual({ main: 'setup-marquee' });
+    expect(json.facts.found[0]).toMatchObject({ what: 'The branch setup-marquee, as main', from: 'git' });
   });
 
   it("names lines after the branches that exist, keeps a main that isn't main, and a guide's own naming", () => {
