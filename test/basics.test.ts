@@ -174,3 +174,25 @@ describe('a plan', () => {
     expect(textOf(carried)).toContain('Step 1 failed: no network The steps after it were not run.');
   });
 });
+
+describe('the told diff', () => {
+  it('keys list items by id, and by place when two share one', async () => {
+    const { jsonDiff } = await import('../src/pieces/jsondiff.ts');
+    expect(
+      jsonDiff(
+        {
+          roles: [
+            { id: 'a', v: 1 },
+            { id: 'a', v: 2 },
+          ],
+        },
+        {
+          roles: [
+            { id: 'a', v: 1 },
+            { id: 'a', v: 3 },
+          ],
+        },
+      ).changed,
+    ).toEqual([{ path: 'roles[1].v', from: 2, to: 3 }]);
+  });
+});

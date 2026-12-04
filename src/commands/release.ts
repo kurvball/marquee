@@ -9,7 +9,7 @@ import { changedDependencies, familyOf, lineRefusals } from '../pieces/family.ts
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
-import { filesIn, RELEASED_KINDS, unitSteps, type Work, workFolder } from '../pieces/units.ts';
+import { artifactOf, filesIn, RELEASED_KINDS, unitSteps, type Work, workFolder } from '../pieces/units.ts';
 import { environmentOf, lastRing, lineOf, versionTags } from '../rings.ts';
 import { compareVersions, formatVersion, tagFor } from '../semver.ts';
 import { tarballOf } from './plan.ts';
@@ -23,6 +23,15 @@ export function tagState(ctx: Context, tag: string): TagState {
 
 const hasOrigin = (ctx: Context): boolean => ctx.git.ok(['remote', 'get-url', 'origin']);
 
+function isPrivate(ctx: Context): boolean {
+  const parsed = parseJson(
+    existsSync(join(ctx.config.root, 'package.json'))
+      ? readFileSync(join(ctx.config.root, 'package.json'), 'utf8')
+      : '',
+  );
+  return parsed.ok && isObject(parsed.value) && parsed.value.private === true;
+}
+
 function previousOn(ctx: Context, tag: string): string | null {
   const current = versionNow(ctx.config);
   return (
@@ -33,16 +42,23 @@ function previousOn(ctx: Context, tag: string): string | null {
 
 interface Before {
   readonly kept: ReadonlyMap<string, string>;
+  readonly built: ReadonlySet<string>;
   readonly dependencies: readonly Dependency[] | null;
 }
 
 function beforeOf(ctx: Context, previous: string | null): Before {
   const text = previous === null ? null : ctx.record.asset(previous, 'manifest.json');
   const parsed = text === null ? null : parseJson(text);
-  if (!parsed?.ok || !isObject(parsed.value)) return { kept: new Map(), dependencies: null };
-  const value = parsed.value as { kept?: { unit: string; from: string }[]; dependencies?: Dependency[] };
+  if (!parsed?.ok || !isObject(parsed.value))
+    return { kept: new Map(), built: new Set(), dependencies: null };
+  const value = parsed.value as {
+    kept?: { unit: string; from: string }[];
+    built?: { unit: string }[];
+    dependencies?: Dependency[];
+  };
   return {
     kept: new Map((value.kept ?? []).map((each) => [each.unit, each.from])),
+    built: new Set((value.built ?? []).map((each) => each.unit)),
     dependencies: value.dependencies ?? [],
   };
 }
@@ -71,6 +87,7 @@ export function releasePlan(ctx: Context): Plan {
     ctx.record.deployments(environment).some((each) => each.ref === tag && each.state === 'success');
   const npm = ctx.config.units.find((unit) => unit.kind === 'npm');
   const npmOn = ctx.env.NPM_PUBLISH === 'true' && npm !== undefined && ctx.config.implicitRing;
+  const tagged = state === 'none' ? null : ctx.git.out(['rev-parse', `${tag}^{commit}`]);
   const published =
     !npmOn || ctx.run('npm', ['view', `${name}@${version}`, 'version']).stdout.trim() === version;
   const says = [
@@ -98,6 +115,24 @@ export function releasePlan(ctx: Context): Plan {
         gate: 'release',
         says: `Unit \`${unit.name}\` is a \`${unit.kind}\` unit, which Marquee releases from 0.4.0.`,
       });
+  }
+  if (!released && state === 'here' && tagged !== ctx.git.out(['rev-parse', 'HEAD'])) {
+    refusals.push({
+      gate: 'release',
+      says: `${tag} names ${tagged.slice(0, 12)}, and this checkout is at another commit: check out ${tag} to finish its release, so what is built is what the tag names.`,
+    });
+  }
+  if (!released && ctx.git.lines(['status', '--porcelain', '--untracked-files=no']).length > 0) {
+    refusals.push({
+      gate: 'release',
+      says: 'The checkout has uncommitted changes, which a build would carry: commit or stash them first.',
+    });
+  }
+  if (npmOn && isPrivate(ctx)) {
+    refusals.push({
+      gate: 'npm',
+      says: 'NPM_PUBLISH is on, but package.json says "private": true: take it out to publish.',
+    });
   }
   const before = beforeOf(ctx, previous);
   const family = familyOf(ctx);
@@ -137,7 +172,15 @@ export function releasePlan(ctx: Context): Plan {
       });
     }
     for (const unit of ctx.config.units)
-      steps.push(...unitSteps(ctx, unit, work, previous, before.kept.get(unit.name) ?? null));
+      steps.push(
+        ...unitSteps(
+          ctx,
+          unit,
+          work,
+          previous,
+          before.kept.get(unit.name) ?? (before.built.has(unit.name) ? previous : null),
+        ),
+      );
     const toldCommand = ctx.config.told;
     if (toldCommand !== null) {
       steps.push({
@@ -215,7 +258,25 @@ export function releasePlan(ctx: Context): Plan {
   }
   if (npm !== undefined && npm.kind === 'npm' && ctx.config.implicitRing && !published) {
     const distTag = main ? 'latest' : `release-${versionNow(ctx.config).major}.x`;
-    const tarball = join(work.out, tarballOf(ctx, npm, tag));
+    const packed = tarballOf(ctx, npm, tag);
+    const tarball = join(work.out, packed);
+    if (released) {
+      steps.push({
+        piece: 'npm',
+        does: `Download ${packed} from ${tag}'s Release, and check it against its SHA256SUMS`,
+        call: onRecord(ctx, `gh release download ${tag} --pattern ${packed}`, `${tag}'s ${packed}`),
+        act: () => {
+          const file = ctx.record.download(tag, packed, work.out);
+          const sums = ctx.record.asset(tag, 'SHA256SUMS') ?? '';
+          if (file === null) throw new Error(`${tag}'s Release has no ${packed}.`);
+          const sum = artifactOf(file).sha256;
+          if (!sums.split('\n').includes(`${sum}  ${packed}`)) {
+            throw new Error(`${packed} doesn't match ${tag}'s SHA256SUMS: it isn't what the release built.`);
+          }
+          return sum.slice(0, 12);
+        },
+      });
+    }
     steps.push({
       piece: 'npm',
       does: `Publish ${tag} to npm under the dist-tag ${distTag}`,
@@ -232,6 +293,14 @@ export function releasePlan(ctx: Context): Plan {
     steps.push({ piece: 'npm', does: `Publish ${tag} to npm`, skip: 'the NPM_PUBLISH switch is off' });
   }
   if (!recorded) {
+    const started = ctx.record
+      .deployments(environment)
+      .find(
+        (each) =>
+          each.ref === tag &&
+          each.task === 'marquee:promote' &&
+          ['pending', 'queued', 'in_progress'].includes(each.state),
+      );
     steps.push({
       piece: 'record',
       does: `Record ${tag} in ${environment}`,
@@ -241,6 +310,10 @@ export function releasePlan(ctx: Context): Plan {
         `a Deployment of ${tag} to ${environment}, then its status: success`,
       ),
       act: () => {
+        if (started) {
+          ctx.record.setDeploymentState(started.id, 'success', `${tag} is published.`);
+          return `Deployment ${started.id}, made by a run that stopped before its status.`;
+        }
         const manifest = ctx.record.asset(tag, 'manifest.json') ?? '';
         const deployment = ctx.record.createDeployment({
           environment,
@@ -256,7 +329,7 @@ export function releasePlan(ctx: Context): Plan {
     });
   }
   const output = ctx.env.CHANGESETS_OUTPUT;
-  if (output && state === 'none') {
+  if (output) {
     steps.push({
       piece: 'versioning',
       does: "Tell Changesets' action which tag was made",

@@ -193,7 +193,7 @@ describe('marquee release', () => {
     lib.commit('Elsewhere');
     lib.git('tag', '-a', 'v1.1.0', '-m', 'x');
     lib.git('switch', '-q', 'main');
-    lib.write('CHANGELOG.md', '# Changelog\n');
+    lib.commit('No section', { 'CHANGELOG.md': '# Changelog\n' });
     const refused = released(lib.dir, true);
     expect(refused).toMatchObject({ code: 1, outcome: 'refused' });
     expect(refused.refusals.map((each) => each.says)).toEqual([

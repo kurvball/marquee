@@ -118,7 +118,8 @@ export class GitHubRecord implements RecordStore {
     const found = this.api(`repos/${this.repository}/releases/tags/${encodeURIComponent(tag)}`, {
       missing: 'none',
     });
-    return found === null ? null : releaseOf(found as ApiRelease);
+    if (found !== null) return releaseOf(found as ApiRelease);
+    return this.releases().find((release) => release.draft && release.tag === tag) ?? null;
   }
 
   private gh(args: readonly string[], what: string): string {

@@ -23,7 +23,9 @@ const keyOf = (item: unknown, i: number): string => {
 function flat(value: unknown, path: string, into: Map<string, unknown>): void {
   if (Array.isArray(value)) {
     if (value.length === 0) into.set(path, []);
-    value.forEach((item, i) => flat(item, `${path}${keyOf(item, i)}`, into));
+    const keys = value.map((item, i) => keyOf(item, i));
+    const doubled = new Set(keys.filter((key, i) => keys.indexOf(key) !== i));
+    value.forEach((item, i) => flat(item, `${path}${doubled.has(keys[i]!) ? `[${i}]` : keys[i]}`, into));
   } else if (isObject(value)) {
     const keys = Object.keys(value);
     if (keys.length === 0) into.set(path, {});

@@ -150,8 +150,8 @@ export function unitSteps(
   previous: string | null,
   keptFrom: string | null,
 ): Step[] {
-  if (unchangedSince(ctx, unit, previous)) {
-    const from = keptFrom ?? previous!;
+  if (keptFrom !== null && unchangedSince(ctx, unit, previous)) {
+    const from = keptFrom;
     return [
       {
         piece: 'record',

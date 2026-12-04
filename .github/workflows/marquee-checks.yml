@@ -33,5 +33,5 @@ jobs:
         run: $MARQUEE check --at pr --base "origin/$BASE"
         env:
           MARQUEE: ${{ inputs.marquee }}
-          BASE: ${{ github.base_ref || github.event.repository.default_branch }}
+          BASE: ${{ github.base_ref || github.ref_name }}
           GH_TOKEN: ${{ github.token }}

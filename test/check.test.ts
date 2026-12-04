@@ -51,6 +51,18 @@ function checked(dir: string, args: string[], env: Record<string, string> = {}, 
 }
 
 describe('marquee check at pr', () => {
+  it("withholds the job's tokens from a configured command", () => {
+    const lib = project(
+      `gates:\n  peek: { at: [pr], run: "node -e 'console.log(JSON.stringify({ ok: true, token: process.env.GH_TOKEN ?? null }))'" }\n`,
+    );
+    process.env.GH_TOKEN = 'a token the gate must not see';
+    try {
+      expect(checked(lib.dir, []).gates[0]!.json).toEqual({ ok: true, token: null });
+    } finally {
+      delete process.env.GH_TOKEN;
+    }
+  });
+
   it("runs a gate with the project's own node_modules/.bin first on PATH, as a package script does", () => {
     const lib = project("gates:\n  local: { at: [pr], run: 'project-gate --json' }\n");
     lib.write('node_modules/.bin/project-gate', '#!/bin/sh\necho \'{"ok": true, "from": "node_modules"}\'\n');
@@ -125,6 +137,11 @@ describe('marquee check at pr', () => {
     });
     expect(checked(lib.dir, [], { GITHUB_HEAD_REF: 'changeset-release/main' }, none).gates[0]).toMatchObject({
       ok: true,
+    });
+    lib.git('switch', '-q', '-c', 'changeset-release/main');
+    expect(checked(lib.dir, [], { GITHUB_HEAD_REF: '' }, none).gates[0]).toMatchObject({
+      ok: true,
+      says: 'A Version Packages branch needs no changeset.',
     });
   });
 

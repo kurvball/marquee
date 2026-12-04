@@ -3,9 +3,10 @@ import { join, resolve } from 'node:path';
 import type { PagesUnit } from '../config/types.ts';
 import type { Context } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
+import { isObject, parseJson } from '../json.ts';
 import type { Plan, Step } from '../plan.ts';
 import { productionOf } from '../rings.ts';
-import { compareVersions, versionOfTag, type Version } from '../semver.ts';
+import { compareVersions, versionOfTag } from '../semver.ts';
 
 export interface Mount {
   readonly path: string;
@@ -14,7 +15,28 @@ export interface Mount {
   readonly there: boolean;
 }
 
-export function mountsOf(ctx: Context): Mount[] {
+function servedBy(
+  ctx: Context,
+  unit: PagesUnit,
+  tag: string,
+  asset: string,
+  seen = new Set<string>(),
+): string | null {
+  const release = ctx.record.release(tag);
+  if (release?.assets.some((each) => each.name === asset)) return tag;
+  if (seen.has(tag)) return null;
+  seen.add(tag);
+  const text = ctx.record.asset(tag, 'manifest.json');
+  const parsed = text === null ? null : parseJson(text);
+  const kept =
+    parsed?.ok && isObject(parsed.value)
+      ? (parsed.value.kept as { unit: string; from: string }[] | undefined)
+      : undefined;
+  const from = kept?.find((each) => each.unit === unit.name)?.from;
+  return from ? servedBy(ctx, unit, from, asset, seen) : null;
+}
+
+export function mountsOf(ctx: Context, unit: PagesUnit): Mount[] {
   const releases = ctx.record
     .releases()
     .filter((release) => !release.draft && !release.prerelease)
@@ -26,26 +48,18 @@ export function mountsOf(ctx: Context): Mount[] {
   const production = productionOf(ctx).tag;
   const root = releases.find((each) => each.release.tag === production) ?? releases[0];
   if (!root) return [];
-  const mounts: Mount[] = [
-    {
-      path: '/',
-      release: root.release.tag,
-      asset: 'docs-site.tar.gz',
-      there: root.release.assets.some((asset) => asset.name === 'docs-site.tar.gz'),
-    },
-  ];
-  const majors = new Map<number, { tag: string; version: Version; assets: readonly string[] }>();
+  const mount = (path: string, tag: string, asset: string): Mount => {
+    const from = servedBy(ctx, unit, tag, asset);
+    return { path, release: from ?? tag, asset, there: from !== null };
+  };
+  const mounts: Mount[] = [mount('/', root.release.tag, 'docs-site.tar.gz')];
+  const majors = new Map<number, string>();
   for (const each of releases) {
     if (each.version.major >= root.version.major || majors.has(each.version.major)) continue;
-    majors.set(each.version.major, {
-      tag: each.release.tag,
-      version: each.version,
-      assets: each.release.assets.map((asset) => asset.name),
-    });
+    majors.set(each.version.major, each.release.tag);
   }
-  for (const [major, each] of [...majors].sort((a, b) => b[0] - a[0])) {
-    const asset = `docs-site-v${major}.tar.gz`;
-    mounts.push({ path: `/v${major}/`, release: each.tag, asset, there: each.assets.includes(asset) });
+  for (const [major, tag] of [...majors].sort((a, b) => b[0] - a[0])) {
+    mounts.push(mount(`/v${major}/`, tag, `docs-site-v${major}.tar.gz`));
   }
   return mounts;
 }
@@ -55,7 +69,7 @@ export function docsPlan(ctx: Context, out: string): Plan {
   if (!unit)
     throw new MarqueeError('config', 'marquee.yaml has no `pages` unit, so there are no docs to deploy.');
   const site = resolve(ctx.config.root, out);
-  const mounts = mountsOf(ctx).filter((mount) => mount.path === '/' || unit.frozen);
+  const mounts = mountsOf(ctx, unit).filter((mount) => mount.path === '/' || unit.frozen);
   const says = [
     `Marquee reads ${ctx.record.where}.`,
     `The site goes to ${site}${unit.domain ? `, for ${unit.domain}` : ''}.`,
@@ -70,6 +84,14 @@ export function docsPlan(ctx: Context, out: string): Plan {
       steps: [],
     };
   }
+  const refusals = mounts[0]!.there
+    ? []
+    : [
+        {
+          gate: 'docs',
+          says: `${mounts[0]!.release} has no docs-site.tar.gz, and no release it kept its docs from has one, so / would be empty.`,
+        },
+      ];
   const steps: Step[] = [
     {
       piece: 'docs',
@@ -125,5 +147,5 @@ export function docsPlan(ctx: Context, out: string): Plan {
       },
     });
   }
-  return { command: 'docs', says, facts, refusals: [], steps };
+  return { command: 'docs', says, facts, refusals, steps };
 }

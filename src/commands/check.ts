@@ -60,7 +60,7 @@ function changedSince(ctx: Context, base: string): string[] {
 }
 
 function changesetVerdict(ctx: Context, base: string): Verdict {
-  const branch = ctx.env.GITHUB_HEAD_REF ?? ctx.git.currentBranch() ?? '';
+  const branch = ctx.env.GITHUB_HEAD_REF || ctx.git.currentBranch() || '';
   if (branch.startsWith('changeset-release/'))
     return { gate: 'changeset', ok: true, says: 'A Version Packages branch needs no changeset.' };
   if (ctx.env.GITHUB_ACTOR === 'dependabot[bot]')

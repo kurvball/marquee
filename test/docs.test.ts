@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { spawnRunner } from '../src/shell.ts';
 import { cli, packageJson, repo, type Repo } from './helpers.ts';
 
 const repos: Repo[] = [];
@@ -15,6 +16,69 @@ function site(folder: string, name: string, page: string): void {
 }
 
 describe('marquee docs', () => {
+  it('serves / from the release that built the docs when the latest kept them, sets the domain with DOCS_PAGES on, and refuses an empty root', () => {
+    const lib = repo({
+      'package.json': packageJson('1.1.0'),
+      'marquee.yaml':
+        'units:\n  docs: { kind: pages, build: x, out: dist, domain: lib.acme.dev, paths: [docs] }\n',
+    });
+    repos.push(lib);
+    for (const tag of ['v1.0.0', 'v1.1.0']) lib.git('tag', '-a', tag, '-m', tag);
+    const a = join(lib.dir, 'record.json.assets', 'v1.0.0');
+    const b = join(lib.dir, 'record.json.assets', 'v1.1.0');
+    mkdirSync(a, { recursive: true });
+    mkdirSync(b, { recursive: true });
+    site(a, 'docs-site.tar.gz', 'v1.0.0 docs');
+    writeFileSync(
+      join(b, 'manifest.json'),
+      JSON.stringify({ kept: [{ unit: 'docs', kind: 'pages', from: 'v1.0.0' }] }),
+    );
+    const at = (tag: string, day: string, assets: string[]) => ({
+      tag,
+      draft: false,
+      prerelease: false,
+      createdAt: day,
+      publishedAt: day,
+      assets: assets.map((name) => ({ name, size: 1 })),
+    });
+    writeFileSync(
+      join(lib.dir, 'record.json'),
+      JSON.stringify({
+        v: 1,
+        deployments: [],
+        releases: [
+          at('v1.0.0', '2026-11-01T00:00:00Z', ['docs-site.tar.gz']),
+          at('v1.1.0', '2026-12-01T00:00:00Z', ['manifest.json']),
+        ],
+      }),
+    );
+    const calls: string[] = [];
+    const gh = (program: string, args: readonly string[], options?: object) => {
+      if (program === 'gh') {
+        calls.push(args.join(' '));
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      return spawnRunner(program, args, options);
+    };
+    const said = cli(
+      lib.dir,
+      ['docs', '--yes', '--out', '_site', '--record', 'file:record.json'],
+      { DOCS_PAGES: 'true', GITHUB_REPOSITORY: 'acme/lib' },
+      gh,
+    );
+    expect(said.code).toBe(0);
+    expect(said.out).toContain("Serve v1.0.0's docs-site.tar.gz at /");
+    expect(readFileSync(join(lib.dir, '_site', 'index.html'), 'utf8')).toBe('v1.0.0 docs');
+    expect(calls).toEqual(['api -X PUT repos/acme/lib/pages -f cname=lib.acme.dev -F https_enforced=true']);
+    writeFileSync(
+      join(lib.dir, 'record.json'),
+      JSON.stringify({ v: 1, deployments: [], releases: [at('v1.1.0', '2026-12-01T00:00:00Z', [])] }),
+    );
+    expect(cli(lib.dir, ['docs', '--record', 'file:record.json']).out).toContain(
+      'docs: v1.1.0 has no docs-site.tar.gz',
+    );
+  });
+
   it('serves the release production runs at /, and the last release of each older major at /v<major>/', () => {
     const lib = repo({
       'package.json': packageJson('2.1.0'),

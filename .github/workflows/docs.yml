@@ -6,6 +6,7 @@ on:
 jobs:
   docs:
     name: Docs
+    if: vars.DOCS_PAGES == 'true'
     permissions:
       contents: read
       pages: write
