@@ -94,7 +94,7 @@
         "head": {
           "type": "string",
           "description": "For hotfix: the branch it pushes the picks to, and opens the pull request from.",
-          "x-added-in": "unreleased"
+          "x-added-in": "0.3.0"
         }
       }
     },

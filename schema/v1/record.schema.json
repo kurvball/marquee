@@ -115,7 +115,7 @@
     "pulls": {
       "type": "array",
       "description": "Pull requests, for the hotfix lane: the ones it picks from, and the ones it opens.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.3.0",
       "items": {
         "type": "object",
         "additionalProperties": false,
