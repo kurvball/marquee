@@ -23,16 +23,23 @@ gates:
 ## The gate answer
 
 The family's tools, and any tool that wants its result shown well, print a **gate answer** with `--gate`: one JSON
-object on stdout, and nothing else.
+object on stdout, and nothing else. Logs go to stderr.
 
-| Field         | Required | What it holds                                                                                |
-| ------------- | -------- | -------------------------------------------------------------------------------------------- |
-| `v`           | yes      | `1`.                                                                                         |
-| `ok`          | yes      | `true` when the change passes.                                                               |
-| `summary`     | yes      | One line, at most 200 characters, that says what was found: `2 counts rose, 5 fell`.         |
-| `details`     | no       | GitHub-flavoured Markdown for whoever opens the gate. No heading above level 3.              |
-| `annotations` | no       | Findings on lines: `file` (from the repository's root), `line`, `level`, `message`, `title`. |
-| `links`       | no       | Where to see more: `title`, `url`, and `kind` (`preview`, `report`, `run` or `docs`).        |
+| Field         | Required | What it holds                                                                           |
+| ------------- | -------- | --------------------------------------------------------------------------------------- |
+| `v`           | yes      | `1`.                                                                                    |
+| `ok`          | yes      | `true` when the change passes.                                                          |
+| `summary`     | yes      | One line, at most 200 characters, that says what was found: `2 counts rose, 5 fell`.    |
+| `details`     | no       | GitHub-flavoured Markdown, at most 10,000 characters, for whoever opens the gate.       |
+| `annotations` | no       | Findings in files, most important first: see below.                                     |
+| `links`       | no       | Where to see more: `title`, `url`, and `kind` (`preview`, `report`, `run` or `docs`).   |
+| `tool`        | no       | The tool that answered: `name`, and `version`, for a report that runs without a config. |
+
+An annotation names a `file` from the repository's root (`src/a.ts`, never `./`, `../` or an absolute path), a `level`
+and a `message`. It may name a `line` and `endLine`, a `column` and `endColumn` on one line, a short `title` such as
+the rule, and an `id` that stays the same on every run for the same finding. Without a `line`, it is about the whole
+file. `error` is what fails the gate (GitHub's `failure`), `warning` what a reviewer should see, `notice`
+information; an answer with `error` annotations says `"ok": false`.
 
 ```json title="ashlar check --gate"
 {
@@ -46,24 +53,29 @@ object on stdout, and nothing else.
       "line": 601,
       "level": "error",
       "title": "max-lines",
-      "message": "This file has 601 lines, over the limit of 600: split it."
+      "message": "This file has 601 lines, over the limit of 600: split it.",
+      "id": "max-lines:src/commands/plan.ts"
     }
   ],
-  "links": [{ "title": "The rules", "url": "https://ashlar.kurvball.ca/rules/", "kind": "docs" }]
+  "links": [{ "title": "The rules", "url": "https://ashlar.kurvball.ca/rules/", "kind": "docs" }],
+  "tool": { "name": "ashlar", "version": "1.3.0" }
 }
 ```
 
-- **Exit codes:** 0 when `ok` is true, 1 when it is false. Any other exit fails the gate, as an error rather than a
-  verdict.
-- **Levels:** `error` for what fails the gate, `warning` for what a reviewer should see, `notice` for information.
-- **A line, always:** a finding about a whole file names line 1, so it still lands on the file in the diff.
-- **Forward:** a reader ignores fields it doesn't know. Version 1 only ever adds optional fields; anything else is a new
-  `v`.
+- **Exit codes:** 0 when `ok` is true, 1 when it is false. Any other exit is an error, not a verdict, and fails the
+  gate as one.
+- **Details** are self-contained: close every fence, no raw HTML, no heading above level 3. A report holding several
+  gates may shorten them, and may place only the first 50 annotations on lines.
+- **Forward:** a reader ignores fields it doesn't know, in the answer and in its annotations and links, and treats a
+  link `kind` it doesn't know as none. Version 1 only ever adds optional fields; anything else is a new `v`.
+- **Checked:** an answer that says `"v": 1` but breaks the contract still counts by its exit code, and Marquee says
+  what is wrong with it.
 
 Each gate in `marquee check --json` is that same answer, without its `v`, with Marquee's own fields added: `gate`, its
-name; `says`, Marquee's reading; `command` and `exit`. The built-in gates answer the same way, so a report built from
-`marquee check --json` reads every gate alike. The schema is `$defs.answer` in `schema/v1/check.schema.json`, and its
-samples are in `schema/v1/samples/`: see the [JSON contract](/reference/json/).
+name; `says`, Marquee's reading; `command` and `exit`; and `json`, what the command printed. The built-in gates answer
+the same way, so a report built from `marquee check --json` reads every gate alike. The schema is `$defs.answer` in
+`schema/v1/check.schema.json`, and its samples are in `schema/v1/samples/`: see the
+[JSON contract](/reference/json/).
 
 ## When each runs
 

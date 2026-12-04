@@ -47,8 +47,9 @@
           "summary": {
             "type": "string",
             "minLength": 1,
+            "maxLength": 200,
             "pattern": "^[^\\n]*$",
-            "description": "One line: the answer's summary when the command printed a gate answer, otherwise Marquee's reading.",
+            "description": "One line, at most 200 characters: the answer's summary when the command printed a gate answer, otherwise Marquee's reading, shortened.",
             "x-added-in": "unreleased"
           },
           "details": {
@@ -72,6 +73,23 @@
             "description": "The answer's links, when it gave some.",
             "x-added-in": "unreleased"
           },
+          "tool": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name."
+              },
+              "version": {
+                "type": "string",
+                "description": "Its version."
+              }
+            },
+            "description": "The tool that answered, when it said.",
+            "x-added-in": "unreleased"
+          },
           "command": {
             "type": "string",
             "description": "The command it ran, with its placeholders filled."
@@ -81,7 +99,7 @@
             "description": "The exit code of that command."
           },
           "json": {
-            "description": "What a command gate printed, as it came, whether or not it is a gate answer."
+            "description": "What a command gate printed, as it came: a gate answer with fields Marquee doesn't read yet keeps them here."
           }
         },
         "description": "One gate: a gate answer (`$defs.answer`, without its `v`), with the gate's name, Marquee's reading, and the command it ran."
@@ -92,7 +110,7 @@
     "answer": {
       "type": "object",
       "title": "The gate answer",
-      "description": "What a tool prints on stdout with `--gate`, and nothing else: whether the change passes, one line saying why, and what a pull request report needs to show it. It exits 0 when `ok` is true and 1 when it is false; any other exit, or output that isn't JSON, fails the gate. A reader ignores fields it doesn't know: v1 only ever adds optional ones.",
+      "description": "What a tool prints on stdout with `--gate`, and nothing else: logs go to stderr. It says whether the change passes, in one line, and what a pull request report needs to show it. The tool exits 0 when `ok` is true and 1 when it is false; any other exit is an error, not a verdict, and output that isn't one JSON value fails the gate. A reader ignores fields it doesn't know, here and inside annotations and links, and treats a link `kind` it doesn't know as none: v1 only ever adds optional fields.",
       "x-added-in": "unreleased",
       "required": ["v", "ok", "summary"],
       "properties": {
@@ -102,7 +120,7 @@
         },
         "ok": {
           "type": "boolean",
-          "description": "True when the change passes this tool."
+          "description": "True when the change passes this tool. An answer with `error` annotations should say false."
         },
         "summary": {
           "type": "string",
@@ -113,62 +131,101 @@
         },
         "details": {
           "type": "string",
-          "maxLength": 20000,
-          "description": "GitHub-flavoured Markdown for whoever opens the gate: a table, a list of what changed, how to fix it. No heading above level 3; the report puts its own above it."
+          "maxLength": 10000,
+          "description": "GitHub-flavoured Markdown, at most 10,000 characters, for whoever opens the gate: a table, what changed, how to fix it. Self-contained: close every fence, no raw HTML, no heading above level 3. A report holding several gates may shorten it."
         },
         "annotations": {
           "type": "array",
+          "maxItems": 1000,
           "items": {
             "$ref": "#/$defs/annotation"
           },
-          "description": "Findings tied to a line, which the report places on that line of the pull request's diff. List the most important first: a report may show only the first 50."
+          "description": "Findings in files, which a report places on their lines in the pull request's diff, most important first: a report may show only the first 50."
         },
         "links": {
           "type": "array",
+          "maxItems": 20,
           "items": {
             "$ref": "#/$defs/link"
           },
           "description": "Where to see more: a preview of the change, a full report, the run that made it."
+        },
+        "tool": {
+          "type": "object",
+          "required": ["name"],
+          "description": "The tool that answered, for a report that runs without a config naming it.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Its name: `ashlar`."
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Its version: `1.3.0`."
+            }
+          }
         }
       }
     },
     "annotation": {
       "type": "object",
       "title": "An annotation",
-      "description": "One finding on one line of one file.",
+      "description": "One finding in one file. A finding that spans several files is one annotation per file, sharing an `id`.",
       "x-added-in": "unreleased",
-      "additionalProperties": false,
-      "required": ["file", "line", "level", "message"],
+      "required": ["file", "level", "message"],
       "properties": {
         "file": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^(?!/)(?!.*\\\\)",
-          "description": "The file, relative to the repository's root, with forward slashes."
+          "maxLength": 1000,
+          "pattern": "^(?!/)(?!(.*/)?\\.\\.?(/|$))(?![A-Za-z]:)[^\\\\]+$",
+          "description": "The file, relative to the repository's root, with forward slashes: `src/a.ts`, never `./src/a.ts`, `../a.ts`, `/home/…` or `C:/…`."
         },
         "line": {
           "type": "integer",
           "minimum": 1,
-          "description": "The line it names, counting from 1. A finding about a whole file names line 1."
+          "description": "The line it names, counting from 1. Without it, the finding is about the whole file."
         },
         "endLine": {
           "type": "integer",
           "minimum": 1,
-          "description": "The last line, when it spans several."
+          "description": "The last line, when it spans several, no less than `line`. A reader treats one below `line` as `line`."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The column it starts at, counting from 1. GitHub places columns only when `endLine` is absent or equals `line`."
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The column it ends at."
         },
         "level": {
           "enum": ["error", "warning", "notice"],
-          "description": "`error` for what fails the gate, `warning` for what a reviewer should see, `notice` for information."
-        },
-        "message": {
-          "type": "string",
-          "minLength": 1,
-          "description": "What is wrong there and what to do, in plain words. Markdown isn't rendered on a line."
+          "description": "`error` for what fails the gate (GitHub's `failure`), `warning` for what a reviewer should see, `notice` for information."
         },
         "title": {
           "type": "string",
           "minLength": 1,
-          "description": "A short name for the finding, such as the rule that raised it."
+          "maxLength": 255,
+          "description": "A short name for the finding, at most 255 characters, such as the rule that raised it."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60000,
+          "description": "What is wrong there and what to do, in plain words. Markdown isn't rendered on a line."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The same on every run for the same finding, so a report can tell a new finding from one it showed before: a rule and a stable key, not a line number."
         }
       }
     },
@@ -177,22 +234,24 @@
       "title": "A link",
       "description": "One place to see more.",
       "x-added-in": "unreleased",
-      "additionalProperties": false,
       "required": ["title", "url"],
       "properties": {
         "title": {
           "type": "string",
           "minLength": 1,
+          "maxLength": 100,
           "description": "What it opens, in a few words: `Stage preview`, `Full report`."
         },
         "url": {
           "type": "string",
+          "maxLength": 2000,
           "pattern": "^https?://",
           "description": "Its address."
         },
         "kind": {
-          "enum": ["preview", "report", "run", "docs"],
-          "description": "`preview` for a built copy of the change to look at, which the report shows first; `report` for a fuller result; `run` for the CI run; `docs` for how to fix it."
+          "type": "string",
+          "pattern": "^[a-z][a-z-]*$",
+          "description": "`preview` for a built copy of the change to look at, which a report shows first; `report` for a fuller result; `run` for the CI run; `docs` for how to fix it. A reader treats a kind it doesn't know as none."
         }
       }
     }

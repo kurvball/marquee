@@ -6,7 +6,7 @@ import { versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { JsonObject } from '../json.ts';
 import { execArgs, managerOf } from '../pm.ts';
-import { gatesAt, oneLine, runGate, type Verdict } from '../pieces/gates.ts';
+import { gatesAt, runGate, shortened, type Verdict } from '../pieces/gates.ts';
 import { waitingChangesets } from '../pieces/changesets.ts';
 import { guard } from '../pieces/names.ts';
 import { productionOf } from '../rings.ts';
@@ -122,7 +122,7 @@ export function valuesFor(
 
 const answered = (verdict: Omit<Verdict, 'summary'>): Verdict => ({
   ...verdict,
-  summary: oneLine(verdict.says),
+  summary: shortened(verdict.says),
 });
 
 export function check(ctx: Context, options: CheckOptions): Checked {
@@ -158,7 +158,7 @@ export function checkText(checked: Checked): string {
   const indent = `\n${' '.repeat(width + 8)}`;
   const lines = checked.verdicts.map((verdict) => {
     const said =
-      verdict.summary === oneLine(verdict.says) ? verdict.says : `${verdict.summary}\n${verdict.says}`;
+      verdict.summary === shortened(verdict.says) ? verdict.says : `${verdict.summary}\n${verdict.says}`;
     return `${verdict.ok ? 'pass' : 'FAIL'}  ${verdict.gate.padEnd(width)}  ${said.replaceAll('\n', indent)}`;
   });
   const failed = checked.verdicts.filter((verdict) => !verdict.ok).length;
@@ -177,9 +177,9 @@ export const checkJson = (checked: Checked): JsonObject => ({
   at: checked.at,
   base: checked.base,
   gates: checked.verdicts.map(
-    ({ gate, ok, says, summary, details, annotations, links, command, exit, json }) =>
+    ({ gate, ok, says, summary, details, annotations, links, tool, command, exit, json }) =>
       JSON.parse(
-        JSON.stringify({ gate, ok, says, summary, details, annotations, links, command, exit, json }),
+        JSON.stringify({ gate, ok, says, summary, details, annotations, links, tool, command, exit, json }),
       ) as JsonObject,
   ),
 });

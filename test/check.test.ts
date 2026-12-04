@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validatorFor } from '../src/config/schema.ts';
-import { oneLine } from '../src/pieces/gates.ts';
+import { shortened } from '../src/pieces/gates.ts';
 import { type Runner, spawnRunner } from '../src/shell.ts';
 import { cli, EMPTY, packageJson, repo, type Repo } from './helpers.ts';
 
@@ -49,7 +49,7 @@ function checked(dir: string, args: string[], env: Record<string, string> = {}, 
   };
   expect(validatorFor('check')(value), JSON.stringify(validatorFor('check').errors)).toBe(true);
   const gates = value.gates.map(({ summary, ...gate }) =>
-    summary === oneLine(gate.says) ? gate : { ...gate, summary },
+    summary === shortened(gate.says) ? gate : { ...gate, summary },
   );
   return { code: said.code, ...value, gates };
 }

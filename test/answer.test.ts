@@ -21,25 +21,62 @@ describe('the gate answer', () => {
     expect(isAnswer({ v: 1, ok: true, summary: '' })).toBe(false);
   });
 
-  it('refuses an annotation that names no line of a file in the repository, or a level it does not know', () => {
+  it('refuses an annotation outside the repository, or a level it does not know, and caps what a report shows', () => {
     const withOne = (annotation: object): boolean =>
       isAnswer({ v: 1, ok: false, summary: 'One finding.', annotations: [annotation] });
     const good = { file: 'src/a.ts', line: 3, level: 'warning', message: 'Look here.' };
     expect(withOne(good)).toBe(true);
+    expect(withOne({ file: '.github/workflows/ci.yml', level: 'notice', message: 'The whole file.' })).toBe(
+      true,
+    );
+    expect(
+      withOne({ ...good, column: 4, endColumn: 9, id: 'max-lines:src/a.ts', from: 'a newer tool' }),
+    ).toBe(true);
     expect(withOne({ ...good, line: 0 })).toBe(false);
-    expect(withOne({ ...good, file: '/home/someone/src/a.ts' })).toBe(false);
-    expect(withOne({ ...good, file: 'src\\a.ts' })).toBe(false);
+    for (const file of [
+      '/home/someone/src/a.ts',
+      './src/a.ts',
+      '../a.ts',
+      'src/../a.ts',
+      'C:/src/a.ts',
+      'src\\a.ts',
+    ])
+      expect(withOne({ ...good, file }), file).toBe(false);
     expect(withOne({ ...good, level: 'fatal' })).toBe(false);
-    expect(withOne({ ...good, column: 4 })).toBe(false);
+    expect(withOne({ ...good, title: 'x'.repeat(256) })).toBe(false);
     expect(isAnswer({ v: 1, ok: true, summary: 'A link.', links: [{ title: 'Here', url: 'ftp://x' }] })).toBe(
       false,
     );
+    expect(
+      isAnswer({
+        v: 1,
+        ok: true,
+        summary: 'A link.',
+        links: [{ title: 'Here', url: 'https://x', kind: 'video' }],
+      }),
+    ).toBe(true);
   });
 
-  it('keeps only the fields Marquee knows when it reads an answer', () => {
+  it('keeps only the fields Marquee knows when it reads an answer, inside annotations and links too', () => {
     expect(answerOf({ ...(sample('minimal') as object), from: 'a newer tool' })).toEqual({
       ok: true,
       summary: 'Every role renders, and no change to what agents are told goes unannounced.',
+    });
+    expect(
+      answerOf({
+        v: 1,
+        ok: false,
+        summary: 'One finding.',
+        annotations: [{ file: 'a.ts', level: 'error', message: 'No.', rawDetails: 'later' }],
+        links: [{ title: 'Here', url: 'https://x', kind: 'video', size: 3 }],
+        tool: { name: 'ashlar', version: '1.3.0', home: 'later' },
+      }),
+    ).toEqual({
+      ok: false,
+      summary: 'One finding.',
+      annotations: [{ file: 'a.ts', level: 'error', message: 'No.' }],
+      links: [{ title: 'Here', url: 'https://x', kind: 'video' }],
+      tool: { name: 'ashlar', version: '1.3.0' },
     });
     expect(answerOf({ ok: true, count: 3 })).toBeNull();
   });
@@ -84,5 +121,34 @@ describe('marquee check, composing answers', () => {
       json: { ok: true, count: 3 },
     });
     expect(gate).not.toHaveProperty('annotations');
+  });
+
+  it('tells an error from a verdict by its exit code, and says why an answer that claims v1 is malformed', () => {
+    const gate = (code: number, answer: object) => {
+      const made = project(
+        `node -e "console.log(JSON.stringify(${JSON.stringify(answer).replaceAll('"', '\\"')})); process.exit(${code})"`,
+      );
+      const said = cli(made.dir, ['check', '--json', '--record', 'file:record.json', '--base', 'base']);
+      const value = JSON.parse(said.out) as { gates: { ok: boolean; says: string; summary: string }[] };
+      expect(validatorFor('check')(value), JSON.stringify(validatorFor('check').errors)).toBe(true);
+      return value.gates[0]!;
+    };
+    expect(gate(0, { v: 1, ok: false, summary: 'One rose.' })).toMatchObject({
+      ok: false,
+      says: 'It exited with 0, and its JSON says "ok": false.',
+      summary: 'One rose.',
+    });
+    expect(gate(1, { v: 1, ok: true, summary: 'Fine.' })).toMatchObject({
+      ok: false,
+      says: 'It exited with 1, though its answer says "ok": true.',
+    });
+    expect(gate(2, { v: 1, ok: false, summary: 'No config.' })).toMatchObject({
+      ok: false,
+      says: 'It exited with 2: an error, not a verdict.',
+    });
+    const malformed = gate(0, { v: 1, ok: true, summary: 'x'.repeat(201) });
+    expect(malformed.ok).toBe(true);
+    expect(malformed.says).toMatch(/^It passed\. Its gate answer doesn't match the contract: `summary` /);
+    expect(malformed.summary.length).toBeLessThanOrEqual(200);
   });
 });
