@@ -195,3 +195,14 @@ describe('the private-names guard', () => {
     expect(run).not.toThrow();
   });
 });
+
+describe('a range git does not know', () => {
+  it('is a usage error that says what to give instead', () => {
+    const { root } = repository();
+    expect(guard(['--commits', 'HEAD~40..HEAD'], { root, reserved: RESERVED })).toEqual({
+      code: 2,
+      out: '',
+      err: "git can't read the commits in HEAD~40..HEAD: give a range it knows, such as origin/main..HEAD.\n",
+    });
+  });
+});

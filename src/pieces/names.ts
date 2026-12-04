@@ -200,11 +200,18 @@ export function guard(args: string[], options: Guard): Said {
   if (mode === '--event')
     return verdict(eventTexts(options), 'the event’s titles, bodies, branches and commits', options.reserved);
   if (mode === '--commits') {
-    return verdict(
-      commitsIn(options.root, [value ?? 'origin/main..HEAD']),
-      `the commits in ${value ?? 'origin/main..HEAD'}`,
-      options.reserved,
-    );
+    const range = value ?? 'origin/main..HEAD';
+    let texts: Text[];
+    try {
+      texts = commitsIn(options.root, [range]);
+    } catch {
+      return {
+        code: 2,
+        out: '',
+        err: `git can't read the commits in ${range}: give a range it knows, such as origin/main..HEAD.\n`,
+      };
+    }
+    return verdict(texts, `the commits in ${range}`, options.reserved);
   }
   if (mode === '--history')
     return verdict(commitsIn(options.root, ['--all']), 'every commit on every branch', options.reserved);
