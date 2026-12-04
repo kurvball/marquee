@@ -131,3 +131,55 @@ describe('the first release', () => {
     );
   });
 });
+
+describe('announce blocks', () => {
+  const announced = KEPT.replace(
+    '# Changelog\n',
+    [
+      '# Changelog',
+      '',
+      '## 1.1.0',
+      '',
+      '### Minor Changes',
+      '',
+      '- abc1234: Prices are sent and written with two decimals.',
+      '',
+      '  ```announce',
+      '  rehearse: packages/api/items.hurl#The owner sees every item',
+      '  cast: pricing-assistant',
+      '  ```',
+      '',
+      '- def5678: A new command.',
+      '',
+      '  ```ts',
+      '  const kept = true;',
+      '  ```',
+      '',
+    ].join('\n'),
+  );
+
+  it('drops them from the new section and its notes, and keeps every other fence', () => {
+    const tidied = tidyChangelog(announced, '2026-12-04').text;
+    expect(tidied).not.toContain('announce');
+    expect(tidied).not.toContain('rehearse:');
+    expect(changelogSection(tidied, '1.1.0')).toBe(
+      [
+        '### Minor Changes',
+        '',
+        '- Prices are sent and written with two decimals.',
+        '',
+        '- A new command.',
+        '',
+        '  ```ts',
+        '  const kept = true;',
+        '  ```',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps a section written by hand, and drops a block a release note would otherwise show', () => {
+    const history = `${KEPT}\n## [0.9.0]\n\n- Old.\n\n  \`\`\`announce\n  rehearse: old\n  \`\`\`\n`;
+    expect(tidyChangelog(history, '2026-12-04').text).toContain('rehearse: old');
+    expect(changelogSection(history, '0.9.0')).toBe('- Old.');
+  });
+});
