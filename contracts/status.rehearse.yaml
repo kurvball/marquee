@@ -1,6 +1,7 @@
 name: 'The status, as marquee status --json prints it'
 describe: 'What each ring runs, which release production runs and where Marquee read it. A field that changes here changes for every reader of status.schema.json.'
 covers: ['src/commands/status.ts', 'src/record/**', 'schema/v1/status.schema.json', 'contracts/run.mjs']
+contract: true
 run: node contracts/run.mjs {{output}} status --json > {{output}}/status.json
 output:
   file: status.json

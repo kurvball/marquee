@@ -79,7 +79,8 @@ calls. A gate's JSON is recorded as it came.
 
 What Marquee prints with `--json` is a contract too. The scenarios in `contracts/` run `status`, `release`, `plan`,
 `check` and `init` on a fixed fixture, and Rehearse compares their JSON with the base on every pull request, as the
-`rehearse` gate. A change you meant says so in its changeset, below the summary:
+`rehearse` gate. The scenarios are marked `contract: true`, so editing one, or setting a field aside, doesn't excuse a
+change. A change you meant says so in its changeset, below the summary:
 
 ````md title=".changeset/status-lines.md"
 ---

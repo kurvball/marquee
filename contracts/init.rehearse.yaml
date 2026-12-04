@@ -8,6 +8,7 @@ covers:
     'schema/v1/plan.schema.json',
     'contracts/run.mjs',
   ]
+contract: true
 run: node contracts/run.mjs {{output}} init --config marquee.init.yaml --json > {{output}}/init.json
 output:
   file: init.json
