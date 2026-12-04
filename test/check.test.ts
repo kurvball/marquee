@@ -51,6 +51,18 @@ function checked(dir: string, args: string[], env: Record<string, string> = {}, 
 }
 
 describe('marquee check at pr', () => {
+  it("keeps the job's npm user config, which reads its token, from a configured command", () => {
+    const lib = project(
+      `gates:\n  peek: { at: [pr], run: "node -e 'console.log(JSON.stringify({ ok: true, config: process.env.NPM_CONFIG_USERCONFIG ?? null }))'" }\n`,
+    );
+    process.env.NPM_CONFIG_USERCONFIG = '/runner/_temp/.npmrc';
+    try {
+      expect(checked(lib.dir, []).gates[0]!.json).toEqual({ ok: true, config: null });
+    } finally {
+      delete process.env.NPM_CONFIG_USERCONFIG;
+    }
+  });
+
   it("withholds the job's tokens from a configured command", () => {
     const lib = project(
       `gates:\n  peek: { at: [pr], run: "node -e 'console.log(JSON.stringify({ ok: true, token: process.env.GH_TOKEN ?? null }))'" }\n`,
