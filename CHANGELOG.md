@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 0.9.1
+
+_Released 2026-12-04._
+
+### Patch Changes
+
+- A gate that exits with anything but 0 or 1 couldn't answer: `marquee check` shows the summary of the answer it printed, or its error's `says`, and checks nothing against the gate answer's contract, and the family report marks its row ⚠️ and counts it apart ("1 of 3 gates fail, 1 couldn't answer").
+
 ## 0.9.0
 
 _Released 2026-12-04._
