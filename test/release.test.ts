@@ -205,7 +205,7 @@ describe('marquee release', () => {
 
   it('stops before anything is tagged when a release gate refuses', () => {
     const { lib, origin } = library(
-      'units:\n  package: { kind: npm }\ngates:\n  stories: { at: [release], run: \'echo {"ok": false}\' }\n',
+      `units:\n  package: { kind: npm }\ngates:\n  stories: { at: [release], run: "node -e 'console.log(JSON.stringify({ ok: false }))'" }\n`,
     );
     const said = released(lib.dir, true);
     expect(said).toMatchObject({ code: 1, outcome: 'failed' });
