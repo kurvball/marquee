@@ -109,7 +109,7 @@
           "images": {
             "type": "array",
             "description": "For an image unit: the image it built and pushed, by digest, which promotion deploys and never rebuilds.",
-            "x-added-in": "unreleased",
+            "x-added-in": "0.5.0",
             "items": {
               "type": "object",
               "additionalProperties": false,

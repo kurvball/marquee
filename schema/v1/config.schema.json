@@ -717,7 +717,7 @@
               "type": "string",
               "description": "The front service's run.app host, such as `acme-api-abc123-ew.a.run.app`, so the smoke reaches its candidate at `https://<candidate>---<url>/`.",
               "minLength": 1,
-              "x-added-in": "unreleased"
+              "x-added-in": "0.5.0"
             }
           }
         },
