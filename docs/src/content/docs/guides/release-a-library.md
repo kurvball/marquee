@@ -65,3 +65,31 @@ Merging the Version Packages pull request runs `marquee release --yes`: the rele
 built for `/` and for `/v<major>/`, `manifest.json` and `SHA256SUMS`, the tag, the GitHub Release, npm while
 `NPM_PUBLISH` is `true`, and a Deployment to `production`. A release that stopped halfway is finished by running the
 workflow again.
+
+## Changesets that announce
+
+A changeset says what a change means to change, and its summary becomes the release's notes. Below the summary, it
+may name the scenarios and roles the change means to change, for the family's tools, in a fenced `announce` block, as
+[Rehearse's changeset reference](https://rehearse.kurvball.ca/reference/changesets/) defines:
+
+````md title=".changeset/two-decimal-prices.md"
+---
+'@acme/shop': minor
+---
+
+Prices are sent and written with two decimals.
+
+```announce
+rehearse: packages/api/items.hurl#The owner sees every item
+```
+````
+
+The block is for tools, not readers: `marquee version` leaves it out of the changelog, and the release notes leave it
+out too. Rehearse reads the same changesets as its announced changes when a gate runs it with
+`--announce-from changesets`:
+
+```yaml title="marquee.yaml"
+gates:
+  rehearse:
+    { at: [pr], run: 'pnpm exec rehearse compare --affected --base {base} --announce-from changesets --json' }
+```

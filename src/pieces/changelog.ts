@@ -24,14 +24,44 @@ function placed(lines: string[]): string[] {
 }
 
 const COMMIT = /^- [0-9a-f]{7,40}: /;
+const ANNOUNCE_OPENS = /^\s*```announce\s*$/;
+const FENCE_CLOSES = /^\s*```\s*$/;
+
+export function withoutAnnounce(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let announcing = false;
+  for (const line of lines) {
+    if (announcing) {
+      if (FENCE_CLOSES.test(line)) announcing = false;
+      continue;
+    }
+    if (ANNOUNCE_OPENS.test(line)) {
+      announcing = true;
+      while (out.at(-1)?.trim() === '') out.pop();
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
 
 function cleaned(lines: string[]): string[] {
   let ours = false;
-  return lines.map((line) => {
-    if (HEADING.test(line)) ours = VERSION_HEADING.test(line);
-    if (!ours) return line;
-    return /^\s+$/.test(line) ? '' : line.replace(COMMIT, '- ');
-  });
+  const out: string[] = [];
+  let section: string[] = [];
+  const flush = (): void => {
+    out.push(...(ours ? withoutAnnounce(section) : section));
+    section = [];
+  };
+  for (const line of lines) {
+    if (HEADING.test(line)) {
+      flush();
+      ours = VERSION_HEADING.test(line);
+    }
+    section.push(!ours ? line : /^\s+$/.test(line) ? '' : line.replace(COMMIT, '- '));
+  }
+  flush();
+  return out;
 }
 
 export function tidyChangelog(text: string, today: string): Tidied {
@@ -58,8 +88,7 @@ export function changelogSection(text: string, version: string): string | null {
   );
   if (start === -1) return null;
   const end = lines.findIndex((line, i) => i > start && HEADING.test(line));
-  return lines
-    .slice(start + 1, end === -1 ? undefined : end)
+  return withoutAnnounce(lines.slice(start + 1, end === -1 ? undefined : end))
     .filter((line) => !DATED.test(line))
     .join('\n')
     .trim();
