@@ -141,26 +141,26 @@ export const COMMANDS: readonly CommandSpec[] = [
     says: 'Ships a fix without the work waiting on main. With --pr or --commit, it cuts the release line from the tag production runs (or moves a line cut from an older tag, when nothing on it would be lost), cherry-picks the fixes onto it in order with -x, checks each with git merge-tree first, pushes them as a branch and opens the pull request into the line. A pick that conflicts is refused, with the commands to port it by hand. With --forward, on a line, it brings every fix main lacks forward to main the same way.',
     exits:
       '0, 1 when a pick conflicts or a step fails, or 2 when the command, the config or the record is wrong.',
-    since: 'unreleased',
+    since: '0.3.0',
     options: [
       {
         flag: '--pr',
         value: '<n>[,<n>…]',
         says: 'The merged pull requests into main whose fixes ship.',
-        since: 'unreleased',
+        since: '0.3.0',
       },
       {
         flag: '--commit',
         value: '<sha>[,<sha>…]',
         says: 'Commits to pick instead, merge commits included.',
-        since: 'unreleased',
+        since: '0.3.0',
       },
       {
         flag: '--forward',
         says: "On a line: open the pull request that brings the line's fixes forward to main.",
-        since: 'unreleased',
+        since: '0.3.0',
       },
-      { flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' },
+      { flag: '--yes', says: 'Does what the plan says.', since: '0.3.0' },
       ...COMMON_OPTIONS,
     ],
     example: 'marquee hotfix --pr 212',
