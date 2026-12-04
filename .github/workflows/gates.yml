@@ -20,3 +20,14 @@ jobs:
     uses: ./.github/workflows/marquee-checks.yml
     with:
       marquee: node src/cli.ts
+
+  report:
+    name: Report
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    uses: ./.github/workflows/marquee-report.yml
+    with:
+      marquee: node src/cli.ts

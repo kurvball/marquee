@@ -151,6 +151,50 @@ export const COMMANDS: readonly CommandSpec[] = [
     example: 'marquee docs --out _site --yes',
   },
   {
+    name: 'report',
+    synopsis:
+      'marquee report [--pr <n>] [--sha <sha>] [--from <check.json>] [--base <ref>] [--name <check>] [--yes] [--json]',
+    says: "Turns every gate's answer into the family report: one comment on the pull request, updated in place, and one check run whose annotations land on their lines and whose previews come first. It runs the gates at pr, or reads what marquee check --json printed. It needs no ring, line or release.",
+    exits:
+      '0 once the report is written, even when a gate fails (the check run carries that), 1 when a step fails, or 2 when the command or a file is wrong.',
+    since: 'unreleased',
+    options: [
+      {
+        flag: '--pr',
+        value: '<n>',
+        says: "The pull request to comment on; the workflow's own by default.",
+        since: 'unreleased',
+      },
+      {
+        flag: '--sha',
+        value: '<sha>',
+        says: "The commit the check run reports on; the pull request's head by default.",
+        since: 'unreleased',
+      },
+      {
+        flag: '--from',
+        value: '<file>',
+        says: 'Reads the gates from what marquee check --json printed, instead of running them.',
+        since: 'unreleased',
+      },
+      {
+        flag: '--base',
+        value: '<ref>',
+        says: "What the gates compare the change with; the pull request's base by default.",
+        since: 'unreleased',
+      },
+      {
+        flag: '--name',
+        value: '<check>',
+        says: "The check run's name, which a branch rule can require; Marquee by default.",
+        since: 'unreleased',
+      },
+      { flag: '--yes', says: 'Writes the comment and the check run.', since: 'unreleased' },
+      ...COMMON_OPTIONS,
+    ],
+    example: 'marquee report --pr 212 --yes',
+  },
+  {
     name: 'hotfix',
     synopsis: 'marquee hotfix (--pr <n>[,<n>…] | --commit <sha>[,<sha>…] | --forward) [--yes] [--json]',
     says: 'Ships a fix without the work waiting on main. With --pr or --commit, it cuts the release line from the tag production runs (or moves a line cut from an older tag, when nothing on it would be lost), cherry-picks the fixes onto it in order with -x, checks each with git merge-tree first, pushes them as a branch and opens the pull request into the line. A pick that conflicts is refused, with the commands to port it by hand. With --forward, on a line, it brings every fix main lacks forward to main the same way.',

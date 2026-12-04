@@ -6,6 +6,7 @@ import { check, checkJson, checkOk, checkText, reservedOf } from './commands/che
 import { docsPlan } from './commands/docs.ts';
 import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
 import { rollbackPlan } from './commands/rollback.ts';
+import { reportPlan } from './commands/report.ts';
 import { serve } from './commands/mcp.ts';
 import { buildPlan, custodyRefusals } from './pieces/desktop.ts';
 import { promotionPlan } from './commands/plan.ts';
@@ -41,6 +42,7 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   check: ['at', 'base', 'only'],
   docs: ['out'],
   hotfix: ['pr', 'commit'],
+  report: ['pr', 'sha', 'from', 'base', 'name'],
   promote: ['rollout', 'input-commit'],
   build: ['identity', 'target'],
 };
@@ -49,6 +51,7 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   release: ['yes'],
   docs: ['yes'],
   hotfix: ['yes', 'forward'],
+  report: ['yes'],
   promote: ['yes'],
   rollback: ['yes'],
   build: ['yes'],
@@ -231,6 +234,23 @@ function dispatch(argv: readonly string[], io: Io): number {
         refusals: custodyRefusals(context, unit, [target]),
         steps: buildPlan(context, unit, identity, target),
       },
+      true,
+    );
+  }
+  if (command === 'report') {
+    if (args.positional.length > 0) throw new MarqueeError('usage', 'marquee report takes no arguments.');
+    const said = args.values.get('pr');
+    const pr = said === undefined ? null : Number(said.replace(/^#/, ''));
+    if (pr !== null && (!Number.isInteger(pr) || pr < 1))
+      throw new MarqueeError('usage', `--pr takes a pull request number, not ${said}.`);
+    return carry(
+      reportPlan(ctx(), {
+        pr,
+        sha: args.values.get('sha') ?? null,
+        from: args.values.get('from') ?? null,
+        base: args.values.get('base') ?? null,
+        name: args.values.get('name') ?? 'Marquee',
+      }),
       true,
     );
   }

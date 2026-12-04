@@ -63,6 +63,15 @@ export interface NewPullRequest {
   readonly body: string;
 }
 
+export interface NewCheckRun {
+  readonly name: string;
+  readonly sha: string;
+  readonly ok: boolean;
+  readonly title: string;
+  readonly summary: string;
+  readonly annotations: readonly JsonObject[];
+}
+
 export interface RecordStore {
   readonly where: string;
   releases(): readonly Release[];
@@ -75,6 +84,8 @@ export interface RecordStore {
   pullRequest(number: number): PullRequest | null;
   pullRequestFrom(head: string, base: string): PullRequest | null;
   openPullRequest(pull: NewPullRequest): number;
+  reportOn(pr: number, body: string, marker: string): string;
+  checkRun(run: NewCheckRun): string;
   editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;

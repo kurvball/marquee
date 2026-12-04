@@ -148,7 +148,9 @@
           },
           "commits": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "The subjects of its commits, oldest first. When the commits just before its merge commit carry these subjects, it was rebased onto the base branch and the hotfix lane picks each; otherwise Marquee picks the merge commit alone."
           },
           "labels": {
@@ -157,6 +159,71 @@
               "type": "string"
             },
             "description": "Its labels."
+          }
+        }
+      }
+    },
+    "reports": {
+      "type": "array",
+      "description": "The family report's comment on each pull request: one per pull request, updated in place.",
+      "x-added-in": "unreleased",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pr", "body"],
+        "properties": {
+          "pr": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The pull request."
+          },
+          "body": {
+            "type": "string",
+            "description": "The comment, in Markdown."
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "The family report's check runs, newest last.",
+      "x-added-in": "unreleased",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "sha", "ok", "title", "summary", "annotations"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its number."
+          },
+          "name": {
+            "type": "string",
+            "description": "The check's name, such as `Marquee`."
+          },
+          "sha": {
+            "type": "string",
+            "description": "The commit it reports on."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether every gate passed."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its one-line title."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The report, in Markdown."
+          },
+          "annotations": {
+            "type": "array",
+            "description": "Each annotation, as GitHub's check runs take it.",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }
