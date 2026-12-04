@@ -16,7 +16,7 @@ for a release gate, as `gate-<name>.json` on the GitHub Release. A command that 
 ```yaml title="marquee.yaml"
 gates:
   ashlar: { at: [pr], run: pnpm exec ashlar check --json }
-  rehearse: { at: [release], run: pnpm exec rehearse compare --base {production} --head {head} --json }
+  rehearse: { at: [release], run: 'pnpm exec rehearse compare --base {production} --head {head} --json' }
 ```
 
 ## When each runs
