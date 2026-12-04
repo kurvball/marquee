@@ -9,6 +9,7 @@ import type {
   Deployment,
   DeploymentState,
   NewDeployment,
+  NewCheckRun,
   NewPullRequest,
   NewRelease,
   PullRequest,
@@ -253,6 +254,55 @@ export class GitHubRecord implements RecordStore {
 
   editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void {
     this.api(`repos/${this.repository}/pulls/${number}`, { method: 'PATCH', body: pull });
+  }
+
+  reportOn(pr: number, body: string, marker: string): string {
+    for (let page = 1; page <= 5; page += 1) {
+      const listed = this.api(`repos/${this.repository}/issues/${pr}/comments?per_page=100&page=${page}`);
+      if (!Array.isArray(listed)) break;
+      const mine = listed.find(
+        (each) => isObject(each) && typeof each.body === 'string' && each.body.includes(marker),
+      ) as { id: number } | undefined;
+      if (mine) {
+        this.api(`repos/${this.repository}/issues/comments/${mine.id}`, { method: 'PATCH', body: { body } });
+        return `updated comment ${mine.id}`;
+      }
+      if (listed.length < 100) break;
+    }
+    const made = this.api(`repos/${this.repository}/issues/${pr}/comments`, {
+      method: 'POST',
+      body: { body },
+    }) as {
+      id?: number;
+    } | null;
+    return `comment ${made?.id ?? '?'}`;
+  }
+
+  checkRun(run: NewCheckRun): string {
+    const output = (annotations: readonly JsonObject[]) => ({
+      title: run.title,
+      summary: run.summary.slice(0, 65_000),
+      annotations,
+    });
+    const made = this.api(`repos/${this.repository}/check-runs`, {
+      method: 'POST',
+      body: {
+        name: run.name,
+        head_sha: run.sha,
+        status: 'completed',
+        conclusion: run.ok ? 'success' : 'failure',
+        output: output(run.annotations.slice(0, 50)),
+      },
+    }) as { id?: number; html_url?: string } | null;
+    const id = made?.id;
+    const later = id === undefined ? [] : run.annotations.slice(50);
+    for (let at = 0; at < later.length; at += 50) {
+      this.api(`repos/${this.repository}/check-runs/${id}`, {
+        method: 'PATCH',
+        body: { output: output(later.slice(at, at + 50)) },
+      });
+    }
+    return made?.html_url ?? `check run ${made?.id ?? '?'}`;
   }
 
   openPullRequest(pull: NewPullRequest): number {

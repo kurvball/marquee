@@ -1,0 +1,48 @@
+name: Marquee report
+
+on:
+  workflow_call:
+    inputs:
+      marquee:
+        description: The command that runs Marquee in the caller's checkout.
+        type: string
+        default: pnpm exec marquee
+      node-version:
+        description: The Node version to run it on.
+        type: string
+        default: '24'
+      install:
+        description: The command that installs the project's dependencies, the tools its gates run among them.
+        type: string
+        default: pnpm install --frozen-lockfile
+      name:
+        description: The check run's name, which a branch rule can require.
+        type: string
+        default: Marquee
+
+jobs:
+  report:
+    name: Family report
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - run: ${{ inputs.install }}
+      - name: Write the report and its check run
+        run: ${{ inputs.marquee }} report --pr "$PR" --sha "$SHA" --base "origin/$BASE" --name "$NAME" --yes
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.base_ref }}
+          NAME: ${{ inputs.name }}
+          GH_TOKEN: ${{ github.token }}

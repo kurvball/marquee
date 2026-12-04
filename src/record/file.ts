@@ -7,6 +7,7 @@ import type {
   Deployment,
   DeploymentState,
   NewDeployment,
+  NewCheckRun,
   NewPullRequest,
   NewRelease,
   PullRequest,
@@ -20,6 +21,8 @@ interface Stored {
   releases: Release[];
   deployments: Deployment[];
   pulls?: PullRequest[];
+  reports?: { pr: number; body: string }[];
+  checks?: (NewCheckRun & { id: number })[];
 }
 
 export const EMPTY_RECORD = '{ "v": 1, "releases": [], "deployments": [] }';
@@ -135,6 +138,25 @@ export class FileRecord implements RecordStore {
         (pull) => pull.head === head && pull.base === base && pull.state === 'open',
       ) ?? null
     );
+  }
+
+  reportOn(pr: number, body: string): string {
+    const reports = this.data.reports ?? [];
+    const found = reports.findIndex((each) => each.pr === pr);
+    this.data.reports =
+      found === -1
+        ? [...reports, { pr, body }]
+        : reports.map((each, i) => (i === found ? { pr, body } : each));
+    this.save();
+    return found === -1 ? `a report on #${pr}` : `the report on #${pr}, updated`;
+  }
+
+  checkRun(run: NewCheckRun): string {
+    const checks = this.data.checks ?? [];
+    const id = checks.length + 1;
+    this.data.checks = [...checks, { id, ...run, annotations: [...run.annotations] }];
+    this.save();
+    return `check run ${id}`;
   }
 
   openPullRequest(pull: NewPullRequest): number {
