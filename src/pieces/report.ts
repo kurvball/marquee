@@ -1,5 +1,6 @@
 import type { Annotation, Link } from './gates.ts';
 
+// A comment planted to show a failing Ashlar row; this branch is dropped after.
 export const MARKER = '<!-- marquee:report -->';
 const LIMIT = 60_000;
 
