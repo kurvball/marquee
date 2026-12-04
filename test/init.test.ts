@@ -436,7 +436,7 @@ jobs:
   stage:
     runs-on: ubuntu-latest
     steps:
-      - uses: kurvball/rehearse@v1.8.0
+      - uses: kurvball/rehearse@v1.9.0
 ${inputs}${more}`;
     const posts = repo({ '.github/workflows/rehearse.yml': action('') });
     const quiet = repo({

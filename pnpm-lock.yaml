@@ -199,8 +199,8 @@ importers:
         specifier: 1.8.1
         version: 1.8.1
       '@kurvball/rehearse':
-        specifier: 1.8.0
-        version: 1.8.0(supports-color@10.2.2)
+        specifier: 1.9.0
+        version: 1.9.0(supports-color@10.2.2)
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.7
@@ -920,8 +920,8 @@ packages:
     engines: {node: '>=22.18'}
     hasBin: true
 
-  '@kurvball/rehearse@1.8.0':
-    resolution: {integrity: sha512-4nQf2Dm3I/i5QDv4dYXCJC8Mb0Dh8KMoZSNIXgXQN2CzYdj21nRCTTWTLDnaaeU8YWGO6Z+MwH5Y5DaGg0UmUA==}
+  '@kurvball/rehearse@1.9.0':
+    resolution: {integrity: sha512-zrpZOVR1x9xPjF76LRLR226h49l2ildSE+dVqxF/sqUbUOWp+Dl0x7FPcqh0UsOPJ30kQw8mPdzZufNReMm68w==}
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -4033,7 +4033,7 @@ snapshots:
       - oxlint-tsgolint
       - vite-plus
 
-  '@kurvball/rehearse@1.8.0(supports-color@10.2.2)':
+  '@kurvball/rehearse@1.9.0(supports-color@10.2.2)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.6.7)
       ajv: 8.20.0
