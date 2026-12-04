@@ -119,7 +119,7 @@ export function releasePlan(ctx: Context): Plan {
   if (!released && state === 'here' && tagged !== ctx.git.out(['rev-parse', 'HEAD'])) {
     refusals.push({
       gate: 'release',
-      says: `${tag} names ${tagged.slice(0, 12)}, and this checkout is at another commit: check out ${tag} to finish its release, so what is built is what the tag names.`,
+      says: `${tag} names ${(tagged ?? '').slice(0, 12)}, and this checkout is at another commit: check out ${tag} to finish its release, so what is built is what the tag names.`,
     });
   }
   if (!released && ctx.git.lines(['status', '--porcelain', '--untracked-files=no']).length > 0) {
