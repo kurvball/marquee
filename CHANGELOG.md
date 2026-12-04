@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 0.4.1
+
+_Released 2026-12-04._
+
+### Patch Changes
+
+- `marquee version` leaves a changeset's `announce` blocks out of the changelog, and release notes leave them out too, as the family's changeset reference says: the block names what a change means to change for tools such as Rehearse, which reads the same changesets with `--announce-from changesets`.
+
 ## 0.4.0
 
 _Released 2026-12-04._
