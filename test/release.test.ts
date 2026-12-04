@@ -203,6 +203,19 @@ describe('marquee release', () => {
     ]);
   });
 
+  it('stops before anything is tagged when a release gate refuses', () => {
+    const { lib, origin } = library(
+      'units:\n  package: { kind: npm }\ngates:\n  stories: { at: [release], run: \'echo {"ok": false}\' }\n',
+    );
+    const said = released(lib.dir, true);
+    expect(said).toMatchObject({ code: 1, outcome: 'failed' });
+    expect(said.error).toBe(
+      'Step 1 failed: the gate stories refused: It exited with 0, and its JSON says "ok": false.',
+    );
+    expect(execFileSync('git', ['tag', '--list'], { cwd: origin, encoding: 'utf8' })).toBe('');
+    expect(recordOf(lib.dir).releases).toEqual([]);
+  });
+
   it('keeps a unit none of whose paths changed, from the release that built it', () => {
     const { lib } = library(
       'units:\n  package: { kind: npm }\n  assets: { kind: files, paths: [assets], out: assets }\n',
