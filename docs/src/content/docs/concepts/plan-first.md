@@ -6,8 +6,9 @@ type: concepts
 
 Marquee pushes tags, creates Releases, publishes packages and records Deployments. Before it does any of that, a
 command builds a plan: what it stands on, every gate that refuses, and a numbered list of steps, each with the exact
-command it runs or the call it makes. Without `--yes`, it prints the plan and changes nothing. With `--yes`, it carries
-the plan out.
+command it runs or the call it makes. Without `--yes`, it prints the plan and moves nothing: no tag, branch, Release,
+package or Deployment. Planning may fetch the release's tag, write the picks as commits no branch holds, and run the
+gates a report reads. With `--yes`, it carries the plan out.
 
 ```console title="Terminal"
 $ pnpm exec marquee release --record file:record.json
@@ -159,7 +160,7 @@ Nothing was done. Run again with --yes to do it.
 The package is built again, at the commit the tag names. Until the Release exists, Marquee refuses a checkout with
 uncommitted changes and, once the tag exists, one at any commit but the tag's. `marquee release` leaves out:
 
-- the tag and its push, once the tag is on this line;
+- the tag, once it is on this line, and its push, once `origin` holds the tag;
 - the gates, the builds, the manifest and the Release, once the Release exists;
 - npm, once the version is published there;
 - the Deployment, once one records the release. A Deployment a stopped run left pending gets its status, and isn't

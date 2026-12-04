@@ -81,8 +81,9 @@ A migration that contracts and has no `needs` is refused before any step: see [M
 It prints the same plan for production's own target and database, for the release the version file names, and
 changes nothing. Production adds four things:
 
-- **The approval:** the plan says `Approval: one of @acme-owner, checked when this runs.` `marquee promote` reads who
-  runs it from `GITHUB_ACTOR`, or from `gh`, and refuses anyone else.
+- **The approval:** the plan names who runs it, from `GITHUB_TRIGGERING_ACTOR` or `GITHUB_ACTOR`, or from `gh`, and
+  refuses anyone but `@acme-owner`. Where it can't name anyone, it says
+  `Approval: one of @acme-owner, checked when this runs.`, and `marquee promote --yes` refuses.
 - **The input:** `infra/prod.json` at the newest commit on `main` that touches it. Each revision is named after the
   release and that commit, such as `acme-api-v1-1-0-00e82f6`, so a new setting deploys the same images again.
 - **The environment's migrations:** the `.sql` files in `db/environments/prod` that production hasn't applied, after

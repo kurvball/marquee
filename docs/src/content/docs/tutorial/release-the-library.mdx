@@ -33,7 +33,7 @@ The library from [unit 1](/tutorial/read-the-record/).
 2. Plan the release:
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The release: v1.0.0, from main.
 
@@ -60,7 +60,7 @@ The library from [unit 1](/tutorial/read-the-record/).
 3. Release it:
 
    ```sh title="Terminal"
-   pnpm exec marquee release --record file:record.json --yes
+   marquee release --record file:record.json --yes
    ```
 
    Each step prints `(done)` as it runs. `git -C ../origin.git tag` now lists `v1.0.0`, and
@@ -69,7 +69,7 @@ The library from [unit 1](/tutorial/read-the-record/).
 4. Read what runs:
 
    ```console title="Terminal"
-   $ pnpm exec marquee status --record file:record.json
+   $ marquee status --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The version file says 1.0.0.
 
@@ -86,7 +86,7 @@ The library from [unit 1](/tutorial/read-the-record/).
 5. Run the release again:
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The release: v1.0.0, from main.
    v1.0.0 is already released: there is nothing to do.

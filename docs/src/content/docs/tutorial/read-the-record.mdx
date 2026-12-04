@@ -14,8 +14,16 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
 
 ## Before you begin
 
-- Node 22.18 or later, Git, and pnpm.
-- Marquee installed, as [Get started](/get-started/) says. The commands below run it as `pnpm exec marquee`.
+- Node 22.18 or later, Git, and npm.
+- Marquee, installed globally from its latest release, so the library holds nothing of Marquee's. While Marquee's
+  repository is private, download the file with `gh` first, as [Get started](/get-started/) says:
+
+  ```sh title="Terminal"
+  gh release download --repo kurvball/marquee --pattern '*.tgz'
+  npm install --global ./kurvball-marquee-*.tgz
+  ```
+
+  The commands below run it as `marquee`. In a project of your own, install it as a dev dependency instead.
 
 ## Read what runs
 
@@ -50,7 +58,7 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
 4. Read what runs:
 
    ```console title="Terminal"
-   $ pnpm exec marquee status --record file:record.json
+   $ marquee status --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The version file says 1.0.0.
 
@@ -67,7 +75,7 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
 5. Plan the release into production:
 
    ```console title="Terminal"
-   $ pnpm exec marquee plan production --record file:record.json
+   $ marquee plan production --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    production runs v1.0.0 (read from the highest version tag on main: no Deployment records it).
    The release: v1.0.0, from main.

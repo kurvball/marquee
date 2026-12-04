@@ -194,8 +194,9 @@ A gate at `release` or `hotfix` runs in `marquee release`, before anything is bu
 is attached to the GitHub Release as `gate-<name>.json`. Try one first with `marquee check --at release --only <name>`,
 or, when it uses `{tag}`, `{version}` or `{line}`, run its command by hand with them filled in.
 
-A gate at `ring` runs in `marquee promote`, for a ring that lists it in its own `gates`, or that the gate lists in its
-`rings`. A ring gate that neither names runs nowhere. These two say the same thing:
+A gate at `ring` runs in `marquee promote`, for a ring the gate lists in its `rings`, or for a ring that lists it in its
+own `gates` when the gate has no `rings` or its `rings` name that ring too. A ring gate that neither names runs
+nowhere. These two say the same thing:
 
 ```yaml title="marquee.yaml"
 units:

@@ -49,15 +49,15 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
    printf 'export const first = (list) => list[0];\n' > index.js
    npx changeset add --minor @acme/lib -m "Add first, which returns the first item of a list."
    git add -A && git commit -qm "Add first" && git push -q
-   pnpm exec marquee version --record file:record.json --yes
+   marquee version --record file:record.json --yes
    git add -A && git commit -qm "Version Packages" && git push -q
-   pnpm exec marquee release --record file:record.json --yes
+   marquee release --record file:record.json --yes
    ```
 
    `marquee version` takes `--record` too: on `main`, it reads which lines are open. Production now runs `v1.1.0`:
 
    ```console title="Terminal"
-   $ pnpm exec marquee status --record file:record.json
+   $ marquee status --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The version file says 1.1.0.
 
@@ -114,7 +114,7 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
 1. Plan the hotfix:
 
    ```console title="Terminal"
-   $ pnpm exec marquee hotfix --pr 1 --record file:record.json
+   $ marquee hotfix --pr 1 --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    Production runs v1.1.0 (Deployment 2), so the line is release/1.x.
    The fix: #1 Return undefined for a missing list.
@@ -139,7 +139,7 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
 2. Run it:
 
    ```sh title="Terminal"
-   pnpm exec marquee hotfix --pr 1 --record file:record.json --yes
+   marquee hotfix --pr 1 --record file:record.json --yes
    ```
 
    Its last step prints `#2`: the pull request into `release/1.x`, which `record.json` now holds. The pick carries
@@ -166,7 +166,7 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
 4. Plan the line's version:
 
    ```console title="Terminal"
-   $ pnpm exec marquee version --record file:record.json
+   $ marquee version --record file:record.json
    @acme/lib is at 1.1.0 on release/1.x.
    The changesets waiting make it 1.1.1.
 
@@ -182,14 +182,14 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
    commit `Version Packages`, as Changesets' own pull request does:
 
    ```sh title="Terminal"
-   pnpm exec marquee version --record file:record.json --yes
+   marquee version --record file:record.json --yes
    git add -A && git commit -qm "Version Packages" && git push -q
    ```
 
 5. Plan the line's release:
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The release: v1.1.1, from release/1.x; the release before it on this line is v1.1.0.
 
@@ -215,13 +215,13 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
    beside its production, as npm's dist-tags do, and don't replace it. Release it:
 
    ```sh title="Terminal"
-   pnpm exec marquee release --record file:record.json --yes
+   marquee release --record file:record.json --yes
    ```
 
 6. Read what runs:
 
    ```console title="Terminal"
-   $ pnpm exec marquee status --record file:record.json
+   $ marquee status --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The version file says 1.1.1.
 
@@ -244,7 +244,7 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
 
    ```console title="Terminal"
    $ git switch -q main
-   $ pnpm exec marquee version --record file:record.json
+   $ marquee version --record file:record.json
    @acme/lib is at 1.1.0 on main.
    The changesets waiting make it 1.2.0.
 
@@ -265,12 +265,12 @@ The library from [unit 2](/tutorial/release-the-library/), released as `v1.0.0`,
 2. Version it, then plan the release:
 
    ```sh title="Terminal"
-   pnpm exec marquee version --record file:record.json --yes
+   marquee version --record file:record.json --yes
    git add -A && git commit -qm "Version Packages" && git push -q
    ```
 
    ```console title="Terminal"
-   $ pnpm exec marquee release --record file:record.json
+   $ marquee release --record file:record.json
    Marquee reads the file record /home/you/lib/record.json.
    The release: v1.2.0, from main; the release before it on this line is v1.1.0.
 

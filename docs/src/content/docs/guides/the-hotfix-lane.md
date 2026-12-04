@@ -29,14 +29,21 @@ the line from it when there is none, and checks each pick with `git merge-tree` 
 
 ```console title="Terminal"
 $ pnpm exec marquee hotfix --pr 212
+Marquee reads acme/app on GitHub.
 Production runs v0.4.2 (Deployment 41), so the line is release/0.4.
 The fix: #212 Round totals the same way on every page.
 
  1. Cut release/0.4 from v0.4.2
-    git push origin v0.4.2^{commit}:refs/heads/release/0.4
+    git push origin 'v0.4.2^{commit}:refs/heads/release/0.4'
  2. Cherry-pick the fix onto release/0.4, each with -x
+    git merge-tree --write-tree, then git commit-tree with "(cherry picked from commit …)": what git cherry-pick -x -m 1 makes, without a working tree
+    3f2a9c1 Round totals the same way on every page: it applies cleanly, as 9b41e0c27d3a.
  3. Push the picks as marquee/hotfix/release-0.4-212
+    git push origin 9b41e0c27d3a5f8e2c1d0b7a6e4f3c2b1a0d9e8f:refs/heads/marquee/hotfix/release-0.4-212
  4. Open the pull request into release/0.4
+    gh pr create --base release/0.4 --head marquee/hotfix/release-0.4-212 --title "Hotfix: #212 Round totals the same way on every page, to release/0.4"
+
+Nothing was done. Run again with --yes to do it.
 ```
 
 With the reusable `marquee-hotfix.yml`, labelling the pull request `hotfix` does this when it merges, or when the
