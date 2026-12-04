@@ -20,7 +20,10 @@ function isIntro(line: string): boolean {
 function placed(lines: string[]): string[] {
   const title = lines[0] ?? '# Changelog';
   const rest = lines.slice(1);
-  const intro = rest.findIndex(isIntro);
+  const second = rest.findIndex(
+    (line, i) => HEADING.test(line) && rest.slice(0, i).some((each) => HEADING.test(each)),
+  );
+  const intro = rest.slice(0, second === -1 ? rest.length : second).findIndex(isIntro);
   const later = rest.findIndex((line, i) => i > intro && HEADING.test(line));
   if (intro === -1 || !rest.slice(0, intro).some((line) => VERSION_HEADING.test(line))) return lines;
   const firstOld = later === -1 ? rest.length : later;

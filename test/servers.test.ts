@@ -292,7 +292,7 @@ custody:
     expect(yes).toMatchObject({ code: 1, outcome: 'refused' });
     expect(yes.refusals.map((each) => each.gate)).toEqual(['plan-mode']);
     const record = JSON.parse(readFileSync(join(made.dir, 'record.json'), 'utf8')) as Record<string, unknown>;
-    const deployed = (id: string, ref: string, at: string, state: string) => ({
+    const promotion = (id: string, ref: string, at: string, state: string) => ({
       id,
       environment: 'production',
       ref,
@@ -307,14 +307,14 @@ custody:
       JSON.stringify({
         ...record,
         deployments: [
-          deployed('1', 'v0.9.0', '2026-12-01T00:00:00Z', 'inactive'),
-          deployed('2', 'v1.0.0', '2026-12-04T00:00:00Z', 'success'),
+          promotion('1', 'v0.9.0', '2026-12-01T00:00:00Z', 'inactive'),
+          promotion('2', 'v1.0.0', '2026-12-04T00:00:00Z', 'success'),
         ],
       }),
     );
     const back = run(made, ['rollback', 'production']);
     expect(back.steps.map((step) => step.does)).toContain(
-      'Pause stable in the Tauri feed: nobody new updates to v1.0.0, and the fix ships forward',
+      'Pause stable in the Tauri feed: nobody new updates to 1.0.0, and the fix ships forward',
     );
     const backYes = run(made, ['rollback', 'production', '--yes']);
     expect(backYes).toMatchObject({ code: 1, outcome: 'refused' });

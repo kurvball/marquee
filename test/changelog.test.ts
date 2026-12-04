@@ -96,6 +96,8 @@ describe('the changelog after changeset version', () => {
       '',
       '## 1.0.0',
       '',
+      'A note in prose, under an old version.',
+      '',
       '- The first release, never dated.',
       '',
     ].join('\n');

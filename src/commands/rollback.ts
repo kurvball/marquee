@@ -1,4 +1,5 @@
-import { relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import type { DesktopUnit } from '../config/types.ts';
 import { type Context, distTagFor, onRecord, packageName } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
@@ -6,11 +7,18 @@ import type { Plan, Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
 import { PLAN_MODE, planModeRefusals, rollbackServerSteps } from '../pieces/servers.ts';
-import { isObject } from '../json.ts';
+import { isObject, parseJson } from '../json.ts';
 import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
 import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
 import { actorOf, approvalRefusals, manifestOfRelease, ringNamed } from './plan.ts';
 import { desktopVersionOf } from './promote-desktop.ts';
+
+function tauriOffers(path: string, store: unknown, channel: string, version: string): boolean {
+  const file = join(path, channel, 'latest.json');
+  if (store !== 'dir' || !existsSync(file)) return true;
+  const parsed = parseJson(readFileSync(file, 'utf8'));
+  return parsed.ok && isObject(parsed.value) && parsed.value.version === version;
+}
 
 export function rollbackPlan(ctx: Context, ringName: string, acting = false): Plan {
   const ring = ringNamed(ctx, ringName);
@@ -115,11 +123,13 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
     const path = `${ctx.config.root}/${String(feed.options.path)}`;
     const minimum = then?.desktopMinimum ?? null;
     const bad = now === null ? null : (desktopVersionOf(ctx, now, unit.name)?.version ?? null);
-    if (feed.adapter === 'tauri-feed')
-      for (const channel of desktop.channels)
+    if (feed.adapter === 'tauri-feed' && bad !== null)
+      for (const channel of desktop.channels.filter((each) =>
+        tauriOffers(path, feed.options.store, each, bad),
+      ))
         steps.push({
           piece: 'desktop',
-          does: `Pause ${channel} in the Tauri feed: nobody new updates to ${current.ref}, and the fix ships forward`,
+          does: `Pause ${channel} in the Tauri feed: nobody new updates to ${bad}, and the fix ships forward`,
           call: `${relative(ctx.config.root, path)}/${channel}/latest.json`,
           note: `The Tauri feed is ${PLAN_MODE}.`,
           act: () => {
@@ -153,6 +163,17 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
     }
   }
   const npm = ctx.config.units.find((unit) => unit.kind === 'npm');
+  if (
+    npm &&
+    ctx.config.implicitRing &&
+    !sameRelease &&
+    ctx.env.NPM_PUBLISH === 'true' &&
+    !ctx.env.NODE_AUTH_TOKEN
+  )
+    refusals.push({
+      gate: 'npm',
+      says: 'NPM_PUBLISH is on, and moving a dist-tag needs a token in NODE_AUTH_TOKEN: trusted publishing covers only publishing.',
+    });
   if (npm && ctx.config.implicitRing && !sameRelease) {
     const version = versionOfTag(ctx.config.tag, previous.ref);
     const distTag = distTagFor(ctx.config, lineOf(ctx, previous.ref));

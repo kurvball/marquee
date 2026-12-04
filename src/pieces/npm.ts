@@ -1,16 +1,37 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NpmUnit } from '../config/types.ts';
 import { type Context, onRecord, packageName, versionNow } from '../context.ts';
 import type { Refusal, Step } from '../plan.ts';
 import { compareVersions, formatVersion, parseVersion, versionOfTag } from '../semver.ts';
-import { sha256 } from '../json.ts';
+import { isObject, parseJson, sha256 } from '../json.ts';
 
 const TRUSTED_NPM = '11.5.1';
 
 export function tarballOf(ctx: Context, unit: NpmUnit, tag: string): string {
   const name = packageName(ctx, unit.dir).replace(/^@/, '').replace('/', '-');
   return `${name}-${formatVersion(versionOfTag(ctx.config.tag, tag) ?? versionNow(ctx.config))}.tgz`;
+}
+
+export function isPrivate(ctx: Context, dir = '.'): boolean {
+  const file = join(ctx.config.root, dir, 'package.json');
+  const parsed = parseJson(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  return parsed.ok && isObject(parsed.value) && parsed.value.private === true;
+}
+
+export function onNpm(ctx: Context, name: string, version: string): boolean {
+  return ctx.run('npm', ['view', `${name}@${version}`, 'version']).stdout.trim() === version;
+}
+
+export function privateRefusals(ctx: Context, unit: NpmUnit): Refusal[] {
+  return isPrivate(ctx, unit.dir)
+    ? [
+        {
+          gate: 'npm',
+          says: 'NPM_PUBLISH is on, but package.json says "private": true: take it out to publish.',
+        },
+      ]
+    : [];
 }
 
 export function npmAuthOf(ctx: Context): { says: string } | { refusal: Refusal } {

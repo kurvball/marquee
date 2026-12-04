@@ -1,7 +1,7 @@
 import type { Ring, Target } from '../config/types.ts';
 import { isObject, parseJson, sha256 } from '../json.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
-import { npmAuthOf, publishSteps, tarballOf } from '../pieces/npm.ts';
+import { npmAuthOf, onNpm, privateRefusals, publishSteps, tarballOf } from '../pieces/npm.ts';
 import { workFolder } from '../pieces/units.ts';
 import { desktopSteps } from './promote-desktop.ts';
 import {
@@ -14,7 +14,7 @@ import {
   serverSteps,
 } from '../pieces/servers.ts';
 import type { Migration } from '../pieces/migrations.ts';
-import { type Context, distTagFor, onRecord, versionNow } from '../context.ts';
+import { type Context, distTagFor, onRecord, packageName, versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
@@ -143,8 +143,18 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string, refusals
         });
         continue;
       }
+      const version = formatVersion(versionOfTag(ctx.config.tag, tag)!);
+      if (onNpm(ctx, packageName(ctx, unit.dir), version)) {
+        steps.push({
+          piece: 'npm',
+          does: `Publish ${tag}'s tarball to npm under the dist-tag ${distTag}`,
+          skip: `npm already holds ${packageName(ctx, unit.dir)}@${version}`,
+        });
+        continue;
+      }
       const auth = npmAuthOf(ctx);
       if ('refusal' in auth) refusals.push(auth.refusal);
+      refusals.push(...privateRefusals(ctx, unit));
       steps.push(
         ...publishSteps(ctx, {
           unit,

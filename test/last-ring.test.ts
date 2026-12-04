@@ -114,6 +114,7 @@ describe('the last ring', () => {
       expect.stringContaining('Record v1.0.0 in production') as unknown as string,
     ]);
     expect(npm.calls).toEqual([
+      ['view', '@acme/lib@1.0.0', 'version'],
       [
         'publish',
         join(lib.dir, '.marquee', 'out', 'v1.0.0', 'acme-lib-1.0.0.tgz'),
@@ -147,7 +148,35 @@ describe('the last ring', () => {
     );
     expect(failed).toMatchObject({ code: 1, outcome: 'failed' });
     expect(failed.error).toContain("acme-lib-1.0.0.tgz doesn't match v1.0.0's SHA256SUMS");
-    expect(npm.calls).toEqual([]);
+    expect(npm.calls).toEqual([['view', '@acme/lib@1.0.0', 'version']]);
+  });
+});
+
+describe('the last ring, again', () => {
+  it('skips npm when it already holds the version, and refuses a private package', () => {
+    const lib = ringed();
+    const calls: string[][] = [];
+    const held: Runner = (program, args, options) => {
+      if (program !== 'npm') return spawnRunner(program, args, options);
+      calls.push([...args]);
+      return { status: 0, stdout: args[0] === 'view' ? '1.0.0\n' : '', stderr: '' };
+    };
+    const env = { NPM_PUBLISH: 'true', NODE_AUTH_TOKEN: 'a token' };
+    expect(
+      cli(lib.dir, ['promote', 'v1.0.0', 'production', '--record', 'file:record.json'], env, held).out,
+    ).toContain('Skipped: npm already holds @acme/lib@1.0.0.');
+    calls.length = 0;
+    const done = said(lib.dir, ['promote', 'v1.0.0', 'production', '--yes'], env, held);
+    expect(done).toMatchObject({ code: 0, outcome: 'done' });
+    expect(calls).toEqual([['view', '@acme/lib@1.0.0', 'version']]);
+    const hidden = ringed();
+    hidden.write('package.json', JSON.stringify({ name: '@acme/lib', version: '1.0.0', private: true }));
+    expect(
+      said(hidden.dir, ['promote', 'v1.0.0', 'production'], env, npmCalls().run).refusals,
+    ).toContainEqual({
+      gate: 'npm',
+      says: 'NPM_PUBLISH is on, but package.json says "private": true: take it out to publish.',
+    });
   });
 });
 
@@ -169,8 +198,17 @@ describe('rollback and resume, with npm', () => {
         ],
       }),
     );
+    expect(said(lib.dir, ['rollback', 'production'], { NPM_PUBLISH: 'true' }).refusals).toContainEqual({
+      gate: 'npm',
+      says: 'NPM_PUBLISH is on, and moving a dist-tag needs a token in NODE_AUTH_TOKEN: trusted publishing covers only publishing.',
+    });
     const npm = npmCalls();
-    const back = said(lib.dir, ['rollback', 'production', '--yes'], { NPM_PUBLISH: 'true' }, npm.run);
+    const back = said(
+      lib.dir,
+      ['rollback', 'production', '--yes'],
+      { NPM_PUBLISH: 'true', NODE_AUTH_TOKEN: 'a token' },
+      npm.run,
+    );
     expect(back).toMatchObject({ code: 0, outcome: 'done' });
     expect(npm.calls).toEqual([['dist-tag', 'add', '@acme/lib@1.0.0', 'latest']]);
   });
@@ -194,5 +232,10 @@ describe('rollback and resume, with npm', () => {
     expect(plan.steps.map((step) => step.does)).not.toContain('Tag v1.0.0');
     lib.git('push', '-q', 'origin', 'refs/tags/v1.0.0');
     expect(said(lib.dir, ['release'], {}).steps.map((step) => step.does)).not.toContain('Push v1.0.0');
+    lib.git('remote', 'set-url', 'origin', join(origin, 'gone'));
+    const unknown = said(lib.dir, ['release'], {}).steps.find((step) => step.does === 'Push v1.0.0');
+    expect(unknown?.note).toBe(
+      "origin didn't say whether it holds v1.0.0, so the tag is pushed again; the same tag changes nothing.",
+    );
   });
 });

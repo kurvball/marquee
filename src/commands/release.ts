@@ -15,7 +15,7 @@ import { runTold, type Told, toldSummary } from '../pieces/told.ts';
 import { filesIn, unitSteps, type Work, workFolder } from '../pieces/units.ts';
 import { environmentOf, lastRing, lineOf, productionOf, versionTags } from '../rings.ts';
 import { compareVersions, formatVersion, tagFor } from '../semver.ts';
-import { npmAuthOf, publishSteps } from '../pieces/npm.ts';
+import { npmAuthOf, onNpm, privateRefusals, publishSteps } from '../pieces/npm.ts';
 
 export type TagState = 'none' | 'here' | 'elsewhere';
 
@@ -26,20 +26,12 @@ export function tagState(ctx: Context, tag: string): TagState {
 
 const hasOrigin = (ctx: Context): boolean => ctx.git.ok(['remote', 'get-url', 'origin']);
 
-function onOrigin(ctx: Context, tag: string): boolean {
+function onOrigin(ctx: Context, tag: string): 'yes' | 'no' | 'unknown' {
   const listed = ctx.run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], {
     cwd: ctx.config.root,
   });
-  return listed.status === 0 && listed.stdout.trim() !== '';
-}
-
-function isPrivate(ctx: Context): boolean {
-  const parsed = parseJson(
-    existsSync(join(ctx.config.root, 'package.json'))
-      ? readFileSync(join(ctx.config.root, 'package.json'), 'utf8')
-      : '',
-  );
-  return parsed.ok && isObject(parsed.value) && parsed.value.private === true;
+  if (listed.status !== 0) return 'unknown';
+  return listed.stdout.trim() === '' ? 'no' : 'yes';
 }
 
 function previousOn(ctx: Context, tag: string): string | null {
@@ -112,8 +104,7 @@ export function releasePlan(ctx: Context, acting = false): Plan {
   const npm = ctx.config.units.find((unit) => unit.kind === 'npm');
   const npmOn = ctx.env.NPM_PUBLISH === 'true' && npm !== undefined && ctx.config.implicitRing;
   const tagged = state === 'none' ? null : ctx.git.out(['rev-parse', `${tag}^{commit}`]);
-  const published =
-    !npmOn || ctx.run('npm', ['view', `${name}@${version}`, 'version']).stdout.trim() === version;
+  const published = !npmOn || onNpm(ctx, name, version);
   const says = [
     `Marquee reads ${ctx.record.where}.`,
     `The release: ${tag}, from ${line}${previous ? `; the release before it on this line is ${previous}` : ''}.`,
@@ -153,12 +144,7 @@ export function releasePlan(ctx: Context, acting = false): Plan {
   }
   const npmAuth = npmOn ? npmAuthOf(ctx) : null;
   if (npmAuth !== null && 'refusal' in npmAuth) refusals.push(npmAuth.refusal);
-  if (npmOn && isPrivate(ctx)) {
-    refusals.push({
-      gate: 'npm',
-      says: 'NPM_PUBLISH is on, but package.json says "private": true: take it out to publish.',
-    });
-  }
+  if (npmOn && npm.kind === 'npm') refusals.push(...privateRefusals(ctx, npm));
   const before = beforeOf(ctx, previous);
   const family = familyOf(ctx);
   refusals.push(...family.refusals);
@@ -277,13 +263,19 @@ export function releasePlan(ctx: Context, acting = false): Plan {
       },
     });
   }
-  if (state === 'none' || (state === 'here' && !released && hasOrigin(ctx) && !onOrigin(ctx, tag))) {
+  const there = state === 'here' && !released && hasOrigin(ctx) ? onOrigin(ctx, tag) : null;
+  if (state === 'none' || there === 'no' || there === 'unknown') {
     const push = ['git', 'push', 'origin', `refs/tags/${tag}`];
     steps.push({
       piece: 'record',
       does: `Push ${tag}`,
       run: push,
       ...(hasOrigin(ctx) ? {} : { skip: 'this clone has no origin' }),
+      ...(there === 'unknown'
+        ? {
+            note: `origin didn't say whether it holds ${tag}, so the tag is pushed again; the same tag changes nothing.`,
+          }
+        : {}),
       act: () => {
         ctx.git.out(push.slice(1));
         return undefined;

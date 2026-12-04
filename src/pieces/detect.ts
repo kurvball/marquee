@@ -180,12 +180,22 @@ function rehearseAction(seen: Seen, gates: Record<string, Record<string, unknown
     input('working-directory', '.'),
     input('announce-from', 'changesets'),
   ];
-  if (taken || words.some((word) => SHELL.test(word) || /\$\{\{/.test(word)) || words[1] !== '.') {
+  const installed = atLeast(dependencyVersion(seen.pkg, '@kurvball/rehearse'), REHEARSE_GATE);
+  const plain =
+    !words.some((word) => SHELL.test(word) || /\$\{\{/.test(word)) &&
+    words[1] === '.' &&
+    /^[\w-]*$/.test(words[2]!);
+  if (taken || !plain || !installed) {
+    const why = taken
+      ? (note.note ?? null)
+      : !plain
+        ? 'It reads more than init carries over: write the gate yourself.'
+        : `The gate runs the rehearse in this repository: add @kurvball/rehearse ${REHEARSE_GATE} or later as a dev dependency, then write the gate.`;
     seen.found.push({
       what: "Rehearse's PR Action",
       from: found.file,
       becomes: null,
-      ...(taken ? note : { note: 'It reads more than init carries over: write the gate yourself.' }),
+      ...(why === null ? {} : { note: why }),
     });
     return;
   }

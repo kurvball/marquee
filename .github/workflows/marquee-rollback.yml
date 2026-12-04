@@ -31,6 +31,10 @@ on:
         description: A command that publishes that folder again, after Marquee moved it.
         type: string
         default: ''
+    secrets:
+      NPM_TOKEN:
+        description: An npm token, read while the NPM_PUBLISH variable is true, to publish at the last ring or move a dist-tag back.
+        required: false
 
 concurrency:
   group: marquee-feed-${{ github.repository }}
@@ -52,6 +56,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ inputs.node-version }}
+          registry-url: ${{ vars.NPM_PUBLISH == 'true' && 'https://registry.npmjs.org' || '' }}
       - run: ${{ inputs.install }}
       - name: Bring the published feed here
         if: inputs.feed-pull != ''
@@ -62,6 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
           RING: ${{ inputs.ring }}
+          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Publish the feed again
         if: inputs.feed-push != ''
         run: ${{ inputs.feed-push }}
