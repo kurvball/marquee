@@ -50,12 +50,12 @@
             "maxLength": 200,
             "pattern": "^[^\\n]*$",
             "description": "One line, at most 200 characters: the answer's summary when the command printed a gate answer, otherwise Marquee's reading, shortened.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.4.0"
           },
           "details": {
             "type": "string",
             "description": "The answer's Markdown details, when it gave some.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.4.0"
           },
           "annotations": {
             "type": "array",
@@ -63,7 +63,7 @@
               "$ref": "#/$defs/annotation"
             },
             "description": "The answer's annotations, when it gave some.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.4.0"
           },
           "links": {
             "type": "array",
@@ -71,7 +71,7 @@
               "$ref": "#/$defs/link"
             },
             "description": "The answer's links, when it gave some.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.4.0"
           },
           "tool": {
             "type": "object",
@@ -88,7 +88,7 @@
               }
             },
             "description": "The tool that answered, when it said.",
-            "x-added-in": "unreleased"
+            "x-added-in": "0.4.0"
           },
           "command": {
             "type": "string",
@@ -111,7 +111,7 @@
       "type": "object",
       "title": "The gate answer",
       "description": "What a tool prints on stdout with `--gate`, and nothing else: logs go to stderr. It says whether the change passes, in one line, and what a pull request report needs to show it. The tool exits 0 when `ok` is true and 1 when it is false; any other exit is an error, not a verdict, and output that isn't one JSON value fails the gate. A reader ignores fields it doesn't know, here and inside annotations and links, and treats a link `kind` it doesn't know as none: v1 only ever adds optional fields.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.4.0",
       "required": ["v", "ok", "summary"],
       "properties": {
         "v": {
@@ -175,7 +175,7 @@
       "type": "object",
       "title": "An annotation",
       "description": "One finding in one file. A finding that spans several files is one annotation per file, sharing an `id`.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.4.0",
       "required": ["file", "level", "message"],
       "properties": {
         "file": {
@@ -233,7 +233,7 @@
       "type": "object",
       "title": "A link",
       "description": "One place to see more.",
-      "x-added-in": "unreleased",
+      "x-added-in": "0.4.0",
       "required": ["title", "url"],
       "properties": {
         "title": {

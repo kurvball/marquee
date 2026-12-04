@@ -171,15 +171,15 @@ export const COMMANDS: readonly CommandSpec[] = [
     says: "Moves a release into a ring: approval, the order of rings (a line's release enters the first hotfix ring), the flow-back gate, migration kinds and needs, the range the servers accept, the ring's gates, then each desktop channel's feed (a channel never offers less than the one after it), the Release published at the last ring, and a Deployment recording who approved, each channel's version and the migrations applied.",
     exits:
       '0, 1 when a gate refuses or a step fails, or 2 when the command, the config or the record is wrong.',
-    since: 'unreleased',
+    since: '0.4.0',
     options: [
       {
         flag: '--rollout',
         value: '<percent>',
         says: "Offers the release's desktop to this share of users, where the feed allows it.",
-        since: 'unreleased',
+        since: '0.4.0',
       },
-      { flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' },
+      { flag: '--yes', says: 'Does what the plan says.', since: '0.4.0' },
       ...COMMON_OPTIONS,
     ],
     example: 'marquee promote v1.1.0 beta --yes',
@@ -190,8 +190,8 @@ export const COMMANDS: readonly CommandSpec[] = [
     says: "Moves a ring back to the release that ran there before, refused when a migration between them doesn't only expand or the older servers wouldn't accept a desktop a channel offers. Desktop channels are paused, never moved back: installed copies stay, and the fix ships forward. A library's npm dist-tag points back. A Deployment records the rollback.",
     exits:
       '0, 1 when a gate refuses or a step fails, or 2 when the command, the config or the record is wrong.',
-    since: 'unreleased',
-    options: [{ flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' }, ...COMMON_OPTIONS],
+    since: '0.4.0',
+    options: [{ flag: '--yes', says: 'Does what the plan says.', since: '0.4.0' }, ...COMMON_OPTIONS],
     example: 'marquee rollback stable',
   },
   {
@@ -199,16 +199,16 @@ export const COMMANDS: readonly CommandSpec[] = [
     synopsis: 'marquee build <unit> --identity <identity> --target <target> [--yes] [--json]',
     says: 'Builds one desktop unit for one identity and target on this machine, signs it when its custody holds every secret it needs, and keeps the files in .marquee/parts/, where marquee release takes them instead of building again. A hosted runner per target runs it, then one job runs marquee release.',
     exits: '0, 1 when a step fails, or 2 when the command or the config is wrong.',
-    since: 'unreleased',
+    since: '0.4.0',
     options: [
-      { flag: '--identity', value: '<identity>', says: 'The identity to build.', since: 'unreleased' },
+      { flag: '--identity', value: '<identity>', says: 'The identity to build.', since: '0.4.0' },
       {
         flag: '--target',
         value: '<target>',
         says: 'The target to build, such as linux-x64.',
-        since: 'unreleased',
+        since: '0.4.0',
       },
-      { flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' },
+      { flag: '--yes', says: 'Does what the plan says.', since: '0.4.0' },
       ...COMMON_OPTIONS,
     ],
     example: 'marquee build app --identity prod --target linux-x64 --yes',
