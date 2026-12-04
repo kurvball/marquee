@@ -31,6 +31,7 @@ interface Schema {
   additionalProperties?: Schema | boolean;
   default?: unknown;
   discriminator?: { propertyName: string };
+  $defs?: Record<string, Schema>;
 }
 
 function mdxSafe(text: string): string {
@@ -173,6 +174,29 @@ function json(): string[] {
       const schema = JSON.parse(readFileSync(join(folder, file), 'utf8')) as Schema;
       const sample = join(folder, 'samples', `${name}.json`);
       const rows = fields(schema);
+      const defs = Object.entries(schema.$defs ?? {}).flatMap(([def, part]) => {
+        const partRows = fields(part);
+        const samples = readdirSync(join(folder, 'samples'))
+          .filter((each) => each.startsWith(`${def}-`))
+          .sort();
+        return [
+          `### ${mdxSafe(part.title ?? def)}`,
+          '',
+          since(part['x-added-in'] ?? 'unreleased'),
+          '',
+          `${mdxSafe(part.description ?? '')} Its schema is \`schema/v1/${file}#/$defs/${def}\`.`,
+          '',
+          ...(partRows.length > 0
+            ? ['| Field | Type | Means |', '| --- | --- | --- |', ...partRows, '']
+            : []),
+          ...samples.flatMap((each) => [
+            `\`\`\`json title="schema/v1/samples/${each}"`,
+            readFileSync(join(folder, 'samples', each), 'utf8').trim(),
+            '```',
+            '',
+          ]),
+        ];
+      });
       return [
         `## ${mdxSafe(schema.title ?? name)}`,
         '',
@@ -191,6 +215,7 @@ function json(): string[] {
               '',
             ]
           : []),
+        ...defs,
       ];
     });
   return [

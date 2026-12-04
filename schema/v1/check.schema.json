@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://marquee.kurvball.ca/schema/v1/check.schema.json",
   "title": "The gates at one moment",
-  "description": "What `marquee check --json` prints: each gate that ran at the moment asked for, whether it passed, and the JSON a command gate printed, as it came.",
+  "description": "What `marquee check --json` prints: each gate that ran at the moment asked for, as a gate answer with Marquee's own reading added. `$defs.answer` is the gate answer every family tool prints with `--gate`, so Marquee composes their answers without adapters.",
   "x-added-in": "0.2.0",
   "type": "object",
   "additionalProperties": false,
@@ -30,7 +30,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["gate", "ok", "says"],
+        "required": ["gate", "ok", "says", "summary"],
         "properties": {
           "gate": {
             "type": "string",
@@ -38,11 +38,39 @@
           },
           "ok": {
             "type": "boolean",
-            "description": "Whether it passed."
+            "description": "Whether it passed: the command exited 0 and its answer, if it printed one, says `\"ok\": true`."
           },
           "says": {
             "type": "string",
-            "description": "Why, in plain words."
+            "description": "Marquee's reading of the gate, in plain words: why it passed or failed."
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\n]*$",
+            "description": "One line: the answer's summary when the command printed a gate answer, otherwise Marquee's reading.",
+            "x-added-in": "unreleased"
+          },
+          "details": {
+            "type": "string",
+            "description": "The answer's Markdown details, when it gave some.",
+            "x-added-in": "unreleased"
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/annotation"
+            },
+            "description": "The answer's annotations, when it gave some.",
+            "x-added-in": "unreleased"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/link"
+            },
+            "description": "The answer's links, when it gave some.",
+            "x-added-in": "unreleased"
           },
           "command": {
             "type": "string",
@@ -53,8 +81,118 @@
             "description": "The exit code of that command."
           },
           "json": {
-            "description": "What a command gate printed, as it came. Marquee reads no field of it but `ok`."
+            "description": "What a command gate printed, as it came, whether or not it is a gate answer."
           }
+        },
+        "description": "One gate: a gate answer (`$defs.answer`, without its `v`), with the gate's name, Marquee's reading, and the command it ran."
+      }
+    }
+  },
+  "$defs": {
+    "answer": {
+      "type": "object",
+      "title": "The gate answer",
+      "description": "What a tool prints on stdout with `--gate`, and nothing else: whether the change passes, one line saying why, and what a pull request report needs to show it. It exits 0 when `ok` is true and 1 when it is false; any other exit, or output that isn't JSON, fails the gate. A reader ignores fields it doesn't know: v1 only ever adds optional ones.",
+      "x-added-in": "unreleased",
+      "required": ["v", "ok", "summary"],
+      "properties": {
+        "v": {
+          "const": 1,
+          "description": "The answer's version: 1."
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "True when the change passes this tool."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\n]*$",
+          "description": "One line, at most 200 characters, saying what the tool found, as a person reads it in a list of gates: `2 counts rose, 5 fell`, not `Done`."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "GitHub-flavoured Markdown for whoever opens the gate: a table, a list of what changed, how to fix it. No heading above level 3; the report puts its own above it."
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/annotation"
+          },
+          "description": "Findings tied to a line, which the report places on that line of the pull request's diff. List the most important first: a report may show only the first 50."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "description": "Where to see more: a preview of the change, a full report, the run that made it."
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "title": "An annotation",
+      "description": "One finding on one line of one file.",
+      "x-added-in": "unreleased",
+      "additionalProperties": false,
+      "required": ["file", "line", "level", "message"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\\\)",
+          "description": "The file, relative to the repository's root, with forward slashes."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The line it names, counting from 1. A finding about a whole file names line 1."
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The last line, when it spans several."
+        },
+        "level": {
+          "enum": ["error", "warning", "notice"],
+          "description": "`error` for what fails the gate, `warning` for what a reviewer should see, `notice` for information."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What is wrong there and what to do, in plain words. Markdown isn't rendered on a line."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A short name for the finding, such as the rule that raised it."
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "title": "A link",
+      "description": "One place to see more.",
+      "x-added-in": "unreleased",
+      "additionalProperties": false,
+      "required": ["title", "url"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What it opens, in a few words: `Stage preview`, `Full report`."
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "Its address."
+        },
+        "kind": {
+          "enum": ["preview", "report", "run", "docs"],
+          "description": "`preview` for a built copy of the change to look at, which the report shows first; `report` for a fuller result; `run` for the CI run; `docs` for how to fix it."
         }
       }
     }
