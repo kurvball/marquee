@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Context, packageName, versionNow } from '../context.ts';
+import { type Context, packageName, versionNow, runCommand } from '../context.ts';
 import type { Plan, Step } from '../plan.ts';
 import { execArgs, managerOf } from '../pm.ts';
 import { tidyChangelog } from '../pieces/changelog.ts';
@@ -100,7 +100,7 @@ export function versionPlan(ctx: Context): Plan {
       does: 'Format what the version step wrote',
       shell: format,
       act: () => {
-        const ran = ctx.run('sh', ['-c', format], { cwd: ctx.config.root });
+        const ran = runCommand(ctx, format);
         if (ran.status !== 0) throw new Error(`${format} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
         return undefined;
       },

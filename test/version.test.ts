@@ -121,7 +121,7 @@ describe('stamping "unreleased"', () => {
       '{ "x-added-in": "1.2.0" }\n',
     );
     expect(readFileSync(join(lib.dir, 'docs/page.mdx'), 'utf8')).toBe(
-      "<Since v='1.2.0' /> and <Since v=\"1.2.0\" />\n",
+      '<Since v=\'1.2.0\' /> and <Since v="1.2.0" />\n',
     );
     expect(readFileSync(join(lib.dir, 'docs/reference/cli.md'), 'utf8')).toBe('---\nadded: 1.2.0\n---\n');
     expect(readFileSync(join(lib.dir, 'docs/since.json'), 'utf8')).toBe(

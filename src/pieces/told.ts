@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Context } from '../context.ts';
+import { type Context, runCommand } from '../context.ts';
 import { parseJson, printed } from '../json.ts';
 import { type Diff, diffSize, jsonDiff } from './jsondiff.ts';
 
@@ -12,7 +12,7 @@ export interface Told {
 }
 
 export function runTold(ctx: Context, command: string, out: string, previous: string | null): Told {
-  const ran = ctx.run('sh', ['-c', command], { cwd: ctx.config.root });
+  const ran = runCommand(ctx, command);
   if (ran.status !== 0) throw new Error(`${command} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
   const now = parseJson(ran.stdout);
   if (!now.ok) throw new Error(`${command} printed no JSON: ${now.why}`);

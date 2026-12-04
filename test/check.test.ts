@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,6 +51,22 @@ function checked(dir: string, args: string[], env: Record<string, string> = {}, 
 }
 
 describe('marquee check at pr', () => {
+  it("runs a gate with the project's own node_modules/.bin first on PATH, as a package script does", () => {
+    const lib = project("gates:\n  local: { at: [pr], run: 'project-gate --json' }\n");
+    lib.write('node_modules/.bin/project-gate', '#!/bin/sh\necho \'{"ok": true, "from": "node_modules"}\'\n');
+    execFileSync('chmod', ['+x', join(lib.dir, 'node_modules/.bin/project-gate')]);
+    expect(checked(lib.dir, []).gates).toEqual([
+      {
+        gate: 'local',
+        ok: true,
+        says: 'It passed.',
+        command: 'project-gate --json',
+        exit: 0,
+        json: { ok: true, from: 'node_modules' },
+      },
+    ]);
+  });
+
   it('finds a reserved name in a file, a commit and a pull request, by hash only', () => {
     const lib = project(`names:\n  reserved: ['${hash(PLANTED)}']\n`);
     expect(checked(lib.dir, []).gates).toEqual([

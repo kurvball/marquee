@@ -1,5 +1,5 @@
 import type { Gate, Moment } from '../config/types.ts';
-import type { Context } from '../context.ts';
+import { type Context, runCommand } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
 import { fill } from '../shell.ts';
 
@@ -25,7 +25,7 @@ export function commandOf(gate: Gate, values: Readonly<Record<string, string>>):
 
 export function runGate(ctx: Context, gate: Gate, values: Readonly<Record<string, string>>): Verdict {
   const command = commandOf(gate, values);
-  const ran = ctx.run('sh', ['-c', command], { cwd: ctx.config.root });
+  const ran = runCommand(ctx, command);
   const parsed = parseJson(ran.stdout);
   if (!parsed.ok) {
     return {

@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { basename, join } from 'node:path';
 import { tarballOf } from '../commands/plan.ts';
 import type { FilesUnit, NpmUnit, PagesUnit, Unit } from '../config/types.ts';
-import type { Context } from '../context.ts';
+import { type Context, runCommand } from '../context.ts';
 import { sha256 } from '../json.ts';
 import type { Step } from '../plan.ts';
 import { managerOf } from '../pm.ts';
@@ -86,7 +86,7 @@ function pagesBuild(ctx: Context, unit: PagesUnit, work: Work, base: string, arc
     shell: `DOCS_SITE=${quote(site)} DOCS_BASE=${quote(base)} ${unit.build} && ${shown(tar)}`,
     act: () => {
       ensure(work.out);
-      const ran = ctx.run('sh', ['-c', unit.build], { cwd: ctx.config.root, env });
+      const ran = runCommand(ctx, unit.build, env);
       if (ran.status !== 0)
         throw new Error(
           `${unit.build} failed: ${`${ran.stderr}${ran.stdout}`.trim().split('\n').slice(-5).join('\n')}`,
@@ -119,7 +119,7 @@ function filesSteps(ctx: Context, unit: FilesUnit, work: Work): Step[] {
       act: () => {
         ensure(work.out);
         if (unit.build !== null) {
-          const ran = ctx.run('sh', ['-c', unit.build], { cwd: ctx.config.root });
+          const ran = runCommand(ctx, unit.build);
           if (ran.status !== 0)
             throw new Error(`${unit.build} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
         }
