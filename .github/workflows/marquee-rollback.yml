@@ -1,0 +1,67 @@
+name: Marquee rollback
+
+on:
+  workflow_call:
+    inputs:
+      ring:
+        description: The ring to take back to the release that ran there before.
+        type: string
+        required: true
+      environment:
+        description: The GitHub environment the job runs in, whose secrets the ring's custody names; empty for none.
+        type: string
+        default: ''
+      marquee:
+        description: The command that runs Marquee in the caller's checkout.
+        type: string
+        default: pnpm exec marquee
+      node-version:
+        description: The Node version to run it on.
+        type: string
+        default: '24'
+      install:
+        description: The command that installs the project's dependencies.
+        type: string
+        default: pnpm install --frozen-lockfile
+      feed-pull:
+        description: A command that brings the published update feed into the folder marquee.yaml names, before Marquee moves it.
+        type: string
+        default: ''
+      feed-push:
+        description: A command that publishes that folder again, after Marquee moved it.
+        type: string
+        default: ''
+
+concurrency:
+  group: marquee-feed-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll ${{ inputs.ring }} back
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: write
+      deployments: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - run: ${{ inputs.install }}
+      - name: Bring the published feed here
+        if: inputs.feed-pull != ''
+        run: ${{ inputs.feed-pull }}
+      - name: Take the ring back, pause its channels, and record it
+        run: ${{ inputs.marquee }} rollback "$RING" --yes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
+          RING: ${{ inputs.ring }}
+      - name: Publish the feed again
+        if: inputs.feed-push != ''
+        run: ${{ inputs.feed-push }}

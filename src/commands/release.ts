@@ -6,7 +6,9 @@ import { isObject, parseJson } from '../json.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { changelogSection } from '../pieces/changelog.ts';
 import { changedDependencies, familyOf, lineRefusals } from '../pieces/family.ts';
+import { builtHere, custodyRefusals, partsRefusals } from '../pieces/desktop.ts';
 import { commitsIn, flowBackRefusals, notNeeded } from '../pieces/flowback.ts';
+import { migrationsOf } from '../pieces/migrations.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
@@ -45,22 +47,25 @@ interface Before {
   readonly kept: ReadonlyMap<string, string>;
   readonly built: ReadonlySet<string>;
   readonly dependencies: readonly Dependency[] | null;
+  readonly migrations: readonly { name: string }[] | null;
 }
 
 function beforeOf(ctx: Context, previous: string | null): Before {
   const text = previous === null ? null : ctx.record.asset(previous, 'manifest.json');
   const parsed = text === null ? null : parseJson(text);
   if (!parsed?.ok || !isObject(parsed.value))
-    return { kept: new Map(), built: new Set(), dependencies: null };
+    return { kept: new Map(), built: new Set(), dependencies: null, migrations: null };
   const value = parsed.value as {
     kept?: { unit: string; from: string }[];
     built?: { unit: string }[];
     dependencies?: Dependency[];
+    migrations?: { name: string }[];
   };
   return {
     kept: new Map((value.kept ?? []).map((each) => [each.unit, each.from])),
     built: new Set((value.built ?? []).map((each) => each.unit)),
     dependencies: value.dependencies ?? [],
+    migrations: value.migrations ?? [],
   };
 }
 
@@ -156,6 +161,23 @@ export function releasePlan(ctx: Context): Plan {
   const family = familyOf(ctx);
   refusals.push(...family.refusals);
   if (!released) refusals.push(...flowBackRefusals(ctx, 'HEAD', line));
+  for (const unit of released ? [] : ctx.config.units) {
+    if (unit.kind === 'electron' || unit.kind === 'tauri')
+      refusals.push(...partsRefusals(ctx, unit), ...custodyRefusals(ctx, unit, builtHere(ctx, unit)));
+  }
+  for (const unit of ctx.config.units) {
+    if (unit.kind !== 'migrations' || released) continue;
+    if (before.migrations === null || before.migrations.length === 0) continue;
+    const had = new Set(before.migrations.map((each) => each.name));
+    for (const migration of migrationsOf(ctx, unit).filter(
+      (each) => !had.has(each.name) && each.kind === 'unknown',
+    )) {
+      refusals.push({
+        gate: 'migrations',
+        says: `${migration.name} is new, isn't declared expand or contract, and ${migration.why}: declare its kind in marquee.yaml or a "-- marquee:" header.`,
+      });
+    }
+  }
   if (!main) refusals.push(...lineRefusals(family.dependencies, before.dependencies ?? [], line));
   if (state === 'here' && released && recorded && published) {
     return {
@@ -166,7 +188,7 @@ export function releasePlan(ctx: Context): Plan {
       steps: [],
     };
   }
-  const work: Work = { out: workFolder(ctx, tag), tag, built: [], kept: [], gates: [] };
+  const work: Work = { out: workFolder(ctx, tag), tag, built: [], kept: [], gates: [], migrations: [] };
   const steps: Step[] = [];
   let told: Told | null = null;
   let files: string[] = [];

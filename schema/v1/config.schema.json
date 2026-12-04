@@ -378,13 +378,35 @@
                   "minLength": 1
                 },
                 "needs": {
-                  "type": "array",
-                  "description": "The names of the secrets the command needs. Marquee reads names only, never values.",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "uniqueItems": true
+                  "description": "The names of the secrets the command needs: a list for every target, or a list per OS (`linux`, `macos`, `windows`), so a Linux runner isn't asked for Apple's. Marquee reads names only, never values.",
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 },
+                      "uniqueItems": true
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "linux": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        },
+                        "macos": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        },
+                        "windows": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -455,13 +477,35 @@
                   "minLength": 1
                 },
                 "needs": {
-                  "type": "array",
-                  "description": "The names of the secrets the command needs. Marquee reads names only, never values.",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "uniqueItems": true
+                  "description": "The names of the secrets the command needs: a list for every target, or a list per OS (`linux`, `macos`, `windows`), so a Linux runner isn't asked for Apple's. Marquee reads names only, never values.",
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 },
+                      "uniqueItems": true
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "linux": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        },
+                        "macos": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        },
+                        "windows": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "uniqueItems": true
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -540,12 +584,12 @@
             },
             "order-check": {
               "type": "string",
-              "description": "A command that applies the pending sets in both orders to a scratch database and compares the schemas, with `{first}` and `{second}` filled in.",
+              "description": "A command the release runs that applies this release's new migrations in both orders to a scratch database and compares the schemas; it exits 0 when they match.",
               "minLength": 1
             },
             "previous-check": {
               "type": "string",
-              "description": "A command that runs the previous release's tests on the new schema, with `{previous}` and `{head}` filled in.",
+              "description": "A command the release runs that runs the previous release's tests on this release's schema, with `{previous}` and `{head}` (the two tags) filled in; it exits 0 when they pass.",
               "minLength": 1
             }
           }
@@ -575,7 +619,7 @@
             },
             "check": {
               "type": "string",
-              "description": "A command that opens a store with a build, with `{store}` and `{build}` filled in; it exits 0 when the build reads it.",
+              "description": "A command that opens the release before's sample with this build, and this release's sample with the release before's build, with `{previous}` and `{current}` filled in; it exits 0 when both open.",
               "minLength": 1
             }
           }
@@ -806,7 +850,7 @@
             },
             "channels": {
               "type": "array",
-              "description": "The channels this ring moves, such as `beta` or `stable`.",
+              "description": "The update channels this ring moves, as the app's updater names them: `latest` is the one an Electron app reads unless told otherwise, so the last ring usually moves `latest`, and an earlier one `beta`.",
               "items": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]*$"
@@ -866,8 +910,8 @@
       "required": ["adapter"],
       "properties": {
         "adapter": {
-          "enum": ["github-environment", "secret-manager"],
-          "description": "`github-environment`: the secrets of a GitHub environment. `secret-manager`: Google Secret Manager, plan mode only in v1."
+          "enum": ["github-environment", "secret-manager", "env"],
+          "description": "`github-environment`: the secrets of a GitHub environment, which a job in Actions must run in. `secret-manager`: Google Secret Manager, plan mode only in v1. `env`: the environment variables of whatever runs Marquee, with nothing checked: for a maintainer's own machine, or a proof with a throwaway key."
         },
         "environment": {
           "type": "string",

@@ -5,6 +5,8 @@ import { parseArgs } from './args.ts';
 import { check, checkJson, checkOk, checkText, reservedOf } from './commands/check.ts';
 import { docsPlan } from './commands/docs.ts';
 import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
+import { rollbackPlan } from './commands/rollback.ts';
+import { buildPlan, custodyRefusals } from './pieces/desktop.ts';
 import { promotionPlan } from './commands/plan.ts';
 import { releasePlan } from './commands/release.ts';
 import { versionPlan } from './commands/version.ts';
@@ -37,12 +39,17 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   check: ['at', 'base', 'only'],
   docs: ['out'],
   hotfix: ['pr', 'commit'],
+  promote: ['rollout'],
+  build: ['identity', 'target'],
 };
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   version: ['yes'],
   release: ['yes'],
   docs: ['yes'],
   hotfix: ['yes', 'forward'],
+  promote: ['yes'],
+  rollback: ['yes'],
+  build: ['yes'],
 };
 const MOMENTS: readonly string[] = ['pr', 'release', 'hotfix', 'ring'];
 
@@ -130,7 +137,9 @@ function dispatch(argv: readonly string[], io: Io): number {
       throw new MarqueeError('usage', 'marquee plan takes one ring: marquee plan <ring> [--release <tag>].');
     return carry(promotionPlan(ctx(), ring, args.values.get('release')), false);
   }
-  if (args.positional.length > 0) throw new MarqueeError('usage', `marquee ${command} takes no arguments.`);
+  if (args.positional.length > 0 && !['promote', 'rollback', 'build'].includes(command)) {
+    throw new MarqueeError('usage', `marquee ${command} takes no arguments.`);
+  }
   if (command === 'check') {
     const at = args.values.get('at') ?? 'pr';
     if (!MOMENTS.includes(at))
@@ -147,6 +156,54 @@ function dispatch(argv: readonly string[], io: Io): number {
   if (command === 'version') return carry(versionPlan(ctx()), true);
   if (command === 'release') return carry(releasePlan(ctx()), true);
   if (command === 'docs') return carry(docsPlan(ctx(), args.values.get('out') ?? '_site'), true);
+  if (command === 'promote') {
+    const [release, ring, ...extra] = args.positional;
+    if (release === undefined || ring === undefined || extra.length > 0) {
+      throw new MarqueeError(
+        'usage',
+        'marquee promote takes a release and a ring: marquee promote <release> <ring>.',
+      );
+    }
+    const rollout = args.values.has('rollout') ? Number(args.values.get('rollout')) : null;
+    if (rollout !== null && (!Number.isInteger(rollout) || rollout < 0 || rollout > 100)) {
+      throw new MarqueeError('usage', '--rollout takes a whole percentage, 0 to 100.');
+    }
+    return carry(promotionPlan(ctx(), ring, { release, rollout, command: 'promote' }), true);
+  }
+  if (command === 'rollback') {
+    const [ring, ...extra] = args.positional;
+    if (ring === undefined || extra.length > 0)
+      throw new MarqueeError('usage', 'marquee rollback takes one ring: marquee rollback <ring>.');
+    return carry(rollbackPlan(ctx(), ring), true);
+  }
+  if (command === 'build') {
+    const [name, ...extra] = args.positional;
+    const identity = args.values.get('identity');
+    const target = args.values.get('target');
+    if (name === undefined || extra.length > 0 || identity === undefined || target === undefined) {
+      throw new MarqueeError('usage', 'marquee build takes a desktop unit, --identity and --target.');
+    }
+    const context = ctx();
+    const unit = context.config.units.find((each) => each.name === name);
+    if (!unit || (unit.kind !== 'electron' && unit.kind !== 'tauri'))
+      throw new MarqueeError('usage', `\`${name}\` isn't a desktop unit.`);
+    if (!unit.identities.includes(identity) || !unit.targets.includes(target)) {
+      throw new MarqueeError(
+        'usage',
+        `${name} builds ${unit.identities.join(', ')} for ${unit.targets.join(', ')}.`,
+      );
+    }
+    return carry(
+      {
+        command: 'build',
+        says: [`Build ${name} for ${identity} on ${target}, on this machine.`],
+        facts: { release: name },
+        refusals: custodyRefusals(context, unit, [target]),
+        steps: buildPlan(context, unit, identity, target),
+      },
+      true,
+    );
+  }
   if (command === 'hotfix') {
     const list = (name: string): string[] => (args.values.get(name) ?? '').split(',').filter(Boolean);
     if (args.flags.has('forward')) return carry(forwardPlan(ctx()), true);

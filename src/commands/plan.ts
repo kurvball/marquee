@@ -1,11 +1,29 @@
-import type { NpmUnit, Ring } from '../config/types.ts';
+import { mkdirSync, renameSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import type { DesktopUnit, NpmUnit, Ring } from '../config/types.ts';
+import { isObject, parseJson, sha256 } from '../json.ts';
+import { assetPrefix } from '../pieces/desktop.ts';
+import { applyMove, channelFile, movesFor, writeRange } from '../pieces/feed.ts';
+import { gatesAt, runGate } from '../pieces/gates.ts';
+import type { Migration } from '../pieces/migrations.ts';
 import { type Context, distTagFor, onRecord, packageName, versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
+import type { Deployment } from '../record/types.ts';
 import { flowBackRefusals } from '../pieces/flowback.ts';
 import { GitHubRecord } from '../record/github.ts';
-import { environmentOf, firstHotfixRing, lastRing, lineOf, liveIn, productionOf } from '../rings.ts';
-import { formatVersion, tagFor, versionOfTag } from '../semver.ts';
+import {
+  environmentOf,
+  firstHotfixRing,
+  lastRing,
+  lineBranches,
+  lineOf,
+  liveIn,
+  openLines,
+  productionOf,
+  versionTags,
+} from '../rings.ts';
+import { compareVersions, formatVersion, parseVersion, tagFor, versionOfTag } from '../semver.ts';
 
 export function ringNamed(ctx: Context, name: string): Ring {
   const ring = ctx.config.rings.find((each) => each.name === name);
@@ -17,17 +35,28 @@ export function ringNamed(ctx: Context, name: string): Ring {
 }
 
 export function actorOf(ctx: Context): string | null {
-  if (ctx.env.GITHUB_ACTOR) return ctx.env.GITHUB_ACTOR;
+  const named = ctx.env.GITHUB_TRIGGERING_ACTOR || ctx.env.GITHUB_ACTOR;
+  if (named) return named;
   if (!(ctx.record instanceof GitHubRecord)) return null;
   const ran = ctx.run('gh', ['api', 'user', '--jq', '.login']);
   return ran.status === 0 && ran.stdout.trim() !== '' ? ran.stdout.trim() : null;
 }
 
-function approvalRefusals(ctx: Context, ring: Ring): { refusals: Refusal[]; says: string | null } {
+export function approvalRefusals(ctx: Context, ring: Ring): { refusals: Refusal[]; says: string | null } {
   if (ring.approvers.length === 0) return { refusals: [], says: null };
   const actor = actorOf(ctx);
   const list = ring.approvers.map((login) => `@${login}`).join(', ');
-  if (actor === null) return { refusals: [], says: `Approval: one of ${list}; checked when this runs.` };
+  if (actor === null) {
+    return {
+      refusals: [
+        {
+          gate: 'approval',
+          says: `Nobody Marquee can name runs this, and ${ring.name} takes only ${list}: run it where GITHUB_ACTOR or your gh login says who you are.`,
+        },
+      ],
+      says: null,
+    };
+  }
   if (ring.approvers.some((login) => login.toLowerCase() === actor.toLowerCase())) {
     return { refusals: [], says: `Approval: @${actor}, one of ${list}.` };
   }
@@ -37,8 +66,28 @@ function approvalRefusals(ctx: Context, ring: Ring): { refusals: Refusal[]; says
   };
 }
 
+function newerElsewhere(ctx: Context, running: Deployment | null, tag: string, line: string): boolean {
+  if (running === null || running.ref === tag || lineOf(ctx, running.ref) === line) return false;
+  const there = versionOfTag(ctx.config.tag, running.ref);
+  const mine = versionOfTag(ctx.config.tag, tag);
+  return there !== null && mine !== null && compareVersions(there, mine) > 0;
+}
+
 function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Refusal[] {
   const fromLine = line !== ctx.config.lines.main;
+  const here = liveIn(ctx, environmentOf(ctx.config, ring, line));
+  const running = here === null ? null : versionOfTag(ctx.config.tag, here.ref);
+  const mine = versionOfTag(ctx.config.tag, tag);
+  if (here !== null && running !== null && mine !== null && compareVersions(running, mine) > 0) {
+    return [
+      {
+        gate: 'after',
+        says: newerElsewhere(ctx, here, tag, line)
+          ? `${ring.name} runs ${here.ref}, newer than ${tag} from ${line}: a line's release never replaces a newer one.`
+          : `${ring.name} runs ${here.ref}, newer than ${tag}: going back is a rollback, with marquee rollback ${ring.name}.`,
+      },
+    ];
+  }
   const hotfix = fromLine ? firstHotfixRing(ctx.config) : null;
   if (hotfix !== null) {
     const at = ctx.config.rings.indexOf(ring);
@@ -56,9 +105,8 @@ function orderRefusals(ctx: Context, ring: Ring, tag: string, line: string): Ref
   if (ring.after === null) return [];
   const before = ringNamed(ctx, ring.after);
   const there = liveIn(ctx, environmentOf(ctx.config, before, line));
-  return there?.ref === tag
-    ? []
-    : [{ gate: 'after', says: `${tag} isn't running in ${before.name}, which ${ring.name} comes after.` }];
+  if (there?.ref === tag || (fromLine && newerElsewhere(ctx, there, tag, line))) return [];
+  return [{ gate: 'after', says: `${tag} isn't running in ${before.name}, which ${ring.name} comes after.` }];
 }
 
 export function tarballOf(ctx: Context, unit: NpmUnit, tag: string): string {
@@ -103,15 +151,224 @@ function productionSays(ctx: Context, named: string): string {
   return `${named} runs ${production.tag} (read from ${from}: no Deployment records it).`;
 }
 
-export function promotionPlan(ctx: Context, ringName: string, release?: string): Plan {
+export interface ManifestFile {
+  readonly release: string;
+  readonly version: string;
+  readonly built: readonly {
+    unit: string;
+    kind: string;
+    artifacts: readonly { name: string; sha256: string }[];
+  }[];
+  readonly kept: readonly { unit: string; kind: string; from: string }[];
+  readonly migrations: readonly Migration[];
+  readonly desktopMinimum: string | null;
+}
+
+export function manifestOfRelease(ctx: Context, tag: string): ManifestFile | null {
+  const text = ctx.record.asset(tag, 'manifest.json');
+  const parsed = text === null ? null : parseJson(text);
+  return parsed?.ok && isObject(parsed.value) ? (parsed.value as unknown as ManifestFile) : null;
+}
+
+const atLeast = (version: string | null, needs: string): boolean => {
+  const a = version === null ? null : parseVersion(version.replace(/^[^\d]*/, ''));
+  const b = parseVersion(needs);
+  return a !== null && b !== null && compareVersions(a, b) >= 0;
+};
+
+export function migrationRefusals(
+  ctx: Context,
+  manifest: ManifestFile,
+  applied: readonly string[] | null,
+): Refusal[] {
+  if (applied === null) return [];
+  const refusals: Refusal[] = [];
+  const running = ctx.config.rings.flatMap((ring) =>
+    [ctx.config.lines.main, ...lineBranches(ctx).map((each) => each.name)].flatMap((line) => {
+      const live = liveIn(ctx, environmentOf(ctx.config, ring, line));
+      return live ? [{ where: environmentOf(ctx.config, ring, line), tag: live.ref }] : [];
+    }),
+  );
+  const lines = openLines(ctx).map((line) => ({ where: line.name, tag: line.latest }));
+  for (const migration of manifest.migrations.filter((each) => !applied.includes(each.name))) {
+    if (migration.kind === 'unknown') {
+      refusals.push({
+        gate: 'migrations',
+        says: `${migration.name} isn't declared expand or contract, and ${migration.why}: declare its kind in marquee.yaml or a "-- marquee:" header.`,
+      });
+    } else if (migration.kind === 'contract') {
+      if (migration.needs === null) {
+        refusals.push({
+          gate: 'migrations',
+          says: `${migration.name} contracts, and says no oldest release it is safe with: give it \`needs\`.`,
+        });
+        continue;
+      }
+      for (const each of [...running, ...lines]) {
+        const tag = each.tag;
+        const version = tag === null ? null : versionOfTag(ctx.config.tag, tag);
+        if (tag !== null && version !== null && !atLeast(formatVersion(version), migration.needs)) {
+          refusals.push({
+            gate: 'migrations',
+            says: `${migration.name} contracts, and ${each.where} still runs ${tag}, older than ${migration.needs}, which it needs.`,
+          });
+        }
+      }
+    }
+  }
+  return [...new Map(refusals.map((each) => [each.says, each])).values()];
+}
+
+function feedOf(ctx: Context, name: string): { adapter: string; path: string } {
+  const target = ctx.config.targets.find((each) => each.name === name)!;
+  return { adapter: target.adapter, path: join(ctx.config.root, String(target.options.path)) };
+}
+
+export function desktopVersionOf(
+  ctx: Context,
+  manifest: ManifestFile,
+  unit: string,
+): { version: string; from: string } | null {
+  if (manifest.built.some((each) => each.unit === unit))
+    return { version: manifest.version, from: manifest.release };
+  const kept = manifest.kept.find((each) => each.unit === unit);
+  if (!kept) return null;
+  const version = versionOfTag(ctx.config.tag, kept.from);
+  return version ? { version: formatVersion(version), from: kept.from } : null;
+}
+
+export function fetchDesktop(
+  ctx: Context,
+  from: string,
+  unit: string,
+  identity: string,
+  target: string,
+): string {
+  const folder = join(ctx.config.root, '.marquee', 'feed', from, unit, identity, target);
+  const prefix = assetPrefix(unit, identity, target);
+  const release = ctx.record.release(from);
+  if (!release) throw new Error(`There is no Release ${from} to take ${unit}'s files from.`);
+  mkdirSync(folder, { recursive: true });
+  for (const asset of release.assets.filter((each) => each.name.startsWith(prefix))) {
+    const file = ctx.record.download(from, asset.name, folder);
+    if (file === null) throw new Error(`${from}'s ${asset.name} couldn't be downloaded.`);
+    renameSync(file, join(folder, asset.name.slice(prefix.length)));
+  }
+  return folder;
+}
+
+function desktopSteps(
+  ctx: Context,
+  ring: Ring,
+  manifest: ManifestFile,
+  rollout: number | null,
+): { steps: Step[]; refusals: Refusal[]; says: string[]; channels: Record<string, string> } {
+  const desktop = ring.desktop!;
+  const unit = ctx.config.units.find(
+    (each): each is DesktopUnit =>
+      each.name === desktop.unit && (each.kind === 'electron' || each.kind === 'tauri'),
+  )!;
+  const feed = feedOf(ctx, desktop.feed);
+  const built = desktopVersionOf(ctx, manifest, unit.name);
+  if (built === null)
+    return {
+      steps: [],
+      refusals: [{ gate: 'desktop', says: `${manifest.release}'s manifest holds no ${unit.name}.` }],
+      says: [],
+      channels: {},
+    };
+  const position = ctx.config.rings.indexOf(ring);
+  const sharing = (each: Ring): boolean =>
+    each.desktop?.feed === desktop.feed && each.desktop.identity === desktop.identity;
+  const channelsOf = (rings: readonly Ring[]): string[] =>
+    rings.filter(sharing).flatMap((each) => each.desktop!.channels);
+  const planned = movesFor(
+    feed.path,
+    {
+      own: desktop.channels,
+      earlier: channelsOf(ctx.config.rings.slice(0, position)),
+      later: channelsOf(ctx.config.rings.slice(position + 1)),
+    },
+    unit.targets,
+    built.version,
+    rollout,
+  );
+  const refusals: Refusal[] = planned.behind.map((says) => ({ gate: 'channels', says: `${says}.` }));
+  if (manifest.desktopMinimum !== null && !atLeast(built.version, manifest.desktopMinimum)) {
+    refusals.push({
+      gate: 'range',
+      says: `${ring.name}'s channels would offer ${unit.name} ${built.version}, which ${manifest.release}'s servers don't accept (they need ${manifest.desktopMinimum} or later).`,
+    });
+  }
+  const steps: Step[] = planned.moves.map((move) => ({
+    piece: 'desktop',
+    does: `${move.paused ? 'Resume' : 'Offer'} ${unit.name} ${move.to} on ${move.channel} for ${move.target}${move.paused ? ', which a rollback paused,' : ''}${desktop.channels.includes(move.channel) ? (move.percent === null ? '' : ` to ${move.percent}% of users`) : `, so ${move.channel} offers no less than ${desktop.channels.join(', ')}`}`,
+    call: `${relative(ctx.config.root, feed.path)}/${channelFile(move.channel, move.target)}: ${move.from ?? 'nothing'} → ${move.to}`,
+    ...(feed.adapter === 'tauri-feed'
+      ? { note: 'The Tauri feed is plan mode in this version: --yes refuses it.' }
+      : {}),
+    act: () => {
+      if (feed.adapter === 'tauri-feed') throw new Error('The Tauri feed is plan mode in this version.');
+      applyMove(feed.path, move, fetchDesktop(ctx, built.from, unit.name, desktop.identity, move.target));
+      return undefined;
+    },
+  }));
+  const channels = Object.fromEntries(
+    [...new Set(planned.moves.map((move) => move.channel))].map((channel) => [channel, built.version]),
+  );
+  if (planned.moves.length > 0) {
+    steps.push({
+      piece: 'desktop',
+      does: `Write the range ${manifest.release}'s servers accept beside ${desktop.channels.join(', ')}`,
+      call: `${relative(ctx.config.root, feed.path)}/range.json: ${desktop.channels.join(', ')} minimum ${manifest.desktopMinimum ?? 'none'}`,
+      act: () => {
+        writeRange(feed.path, desktop.channels, manifest.desktopMinimum);
+        return undefined;
+      },
+    });
+  }
+  return { steps, refusals, says: planned.kept.map((each) => `${each}.`), channels };
+}
+
+function isNewest(ctx: Context, tag: string): boolean {
+  const mine = versionOfTag(ctx.config.tag, tag)!;
+  if (mine.pre.length > 0) return false;
+  return ctx.record
+    .releases()
+    .filter((release) => !release.draft && !release.prerelease && release.tag !== tag)
+    .map((release) => versionOfTag(ctx.config.tag, release.tag))
+    .every((other) => other === null || compareVersions(other, mine) <= 0);
+}
+
+const recorded = (names: unknown): readonly string[] | null =>
+  Array.isArray(names) && names.length > 0 ? (names as string[]) : null;
+
+function appliedBefore(ctx: Context, live: Deployment | null, tag: string): readonly string[] | null {
+  const ran = live === null ? null : recorded(live.payload.migrations);
+  if (ran !== null) return ran;
+  const mine = versionOfTag(ctx.config.tag, tag)!;
+  const before = versionTags(ctx, tag).find((each) => compareVersions(each.version, mine) < 0)?.tag ?? null;
+  const manifest = before === null ? null : manifestOfRelease(ctx, before);
+  return manifest === null ? null : recorded(manifest.migrations.map((each) => each.name));
+}
+
+export interface PromoteOptions {
+  readonly release?: string;
+  readonly rollout?: number | null;
+  readonly command?: 'plan' | 'promote';
+}
+
+export function promotionPlan(ctx: Context, ringName: string, options: PromoteOptions | string = {}): Plan {
+  const settings: PromoteOptions = typeof options === 'string' ? { release: options } : options;
+  const command = settings.command ?? 'plan';
   const ring = ringNamed(ctx, ringName);
-  if (ring.servers !== null || ring.database !== null || ring.desktop !== null) {
+  if (ring.servers !== null || ring.database !== null) {
     throw new MarqueeError(
       'usage',
-      `Ring \`${ring.name}\` moves servers, a database or desktop channels, which Marquee plans from 0.4.0.`,
+      `Ring \`${ring.name}\` moves servers or a database, which Marquee plans from 0.5.0.`,
     );
   }
-  const tag = release ?? tagFor(ctx.config.tag, formatVersion(versionNow(ctx.config)));
+  const tag = settings.release ?? tagFor(ctx.config.tag, formatVersion(versionNow(ctx.config)));
   if (!versionOfTag(ctx.config.tag, tag)) {
     throw new MarqueeError('usage', `${tag} isn't a release tag: tags here look like ${ctx.config.tag}.`);
   }
@@ -144,27 +401,112 @@ export function promotionPlan(ctx: Context, ringName: string, release?: string):
     running: live?.ref ?? null,
     production: production.tag,
   };
-  if (live?.ref === tag && refusals.length === 0) {
+  const needsManifest = ring.desktop !== null || ctx.config.units.some((unit) => unit.kind === 'migrations');
+  const manifest = needsManifest ? manifestOfRelease(ctx, tag) : null;
+  if (needsManifest && manifest === null) {
+    refusals.push({
+      gate: 'release',
+      says: `${tag}'s Release has no manifest.json: release it with marquee release first.`,
+    });
+  }
+  const desktop =
+    ring.desktop !== null && manifest !== null
+      ? desktopSteps(ctx, ring, manifest, settings.rollout ?? null)
+      : { steps: [], refusals: [], says: [], channels: {} };
+  says.push(...desktop.says);
+  if (
+    live?.ref === tag &&
+    desktop.steps.length === 0 &&
+    refusals.length === 0 &&
+    desktop.refusals.length === 0
+  ) {
     return {
-      command: 'plan',
-      says: [...says, `${tag} already runs in ${environment}.`],
+      command,
+      says: [
+        ...says,
+        `${tag} already runs in ${environment}${ring.desktop === null ? '' : ', and its channels offer it as asked'}.`,
+      ],
       facts,
       refusals: [],
       steps: [],
     };
   }
-  const repository = ctx.repository ?? '<repository>';
-  const steps: Step[] = [
-    ...unitSteps(ctx, ring, tag, line),
-    {
-      piece: 'record',
-      does: `Record ${tag} in ${environment}`,
-      call: onRecord(
-        ctx,
-        `POST repos/${repository}/deployments (environment ${environment}, ref ${tag}, task marquee:promote), then its status: success`,
-        `a Deployment of ${tag} to ${environment}, then its status: success`,
-      ),
+  const applied = manifest === null ? null : appliedBefore(ctx, live, tag);
+  if (manifest !== null && applied === null && manifest.migrations.length > 0)
+    says.push(
+      `No earlier release here recorded its migrations, so ${tag}'s count as applied: Marquee checks the ones after them.`,
+    );
+  if (manifest !== null) refusals.push(...migrationRefusals(ctx, manifest, applied));
+  const gates = gatesAt(ctx, 'ring', ring.name).filter(
+    (gate) => ring.gates.includes(gate.name) || gate.rings?.includes(ring.name),
+  );
+  const values = {
+    base: live?.ref ?? '',
+    head: tag,
+    tag,
+    version: formatVersion(versionOfTag(ctx.config.tag, tag)!),
+    line,
+    ring: ring.name,
+    production: production.tag ?? '',
+  };
+  const steps: Step[] = gates.map((gate) => ({
+    piece: 'gate',
+    does: `Run the gate ${gate.name}`,
+    shell: gate.run,
+    act: () => {
+      const verdict = runGate(ctx, gate, values);
+      if (!verdict.ok) throw new Error(`the gate ${gate.name} refused: ${verdict.says}`);
+      return verdict.says;
     },
-  ];
-  return { command: 'plan', says, facts, refusals, steps };
+  }));
+  steps.push(...desktop.steps);
+  refusals.push(...desktop.refusals);
+  const channels = desktop.channels;
+  steps.push(...unitSteps(ctx, ring, tag, line));
+  const release = ctx.record.release(tag);
+  if (last && !ctx.config.implicitRing && release?.draft) {
+    const latest = isNewest(ctx, tag);
+    steps.push({
+      piece: 'record',
+      does: `Publish the GitHub Release ${tag}${latest ? ', marked latest' : ''}`,
+      call: onRecord(ctx, `gh release edit ${tag} --draft=false --latest=${latest}`, `${tag} published`),
+      act: () => {
+        ctx.record.publishRelease(tag, latest);
+        return undefined;
+      },
+    });
+  }
+  const repository = ctx.repository ?? '<repository>';
+  const migrations = manifest?.migrations.map((each) => each.name) ?? [];
+  steps.push({
+    piece: 'record',
+    does: `Record ${tag} in ${environment}`,
+    call: onRecord(
+      ctx,
+      `POST repos/${repository}/deployments (environment ${environment}, ref ${tag}, task marquee:promote), then its status: success`,
+      `a Deployment of ${tag} to ${environment}, then its status: success`,
+    ),
+    act: () => {
+      const text = ctx.record.asset(tag, 'manifest.json');
+      const made = ctx.record.createDeployment({
+        environment,
+        ref: tag,
+        task: 'marquee:promote',
+        payload: {
+          release: tag,
+          line,
+          manifest: text === null ? null : sha256(text),
+          approver: actorOf(ctx),
+          channels,
+          migrations,
+          ...(settings.rollout != null ? { rollout: settings.rollout } : {}),
+        },
+        description: `${tag} into ${ring.name}`,
+        production: last,
+      });
+      ctx.record.setDeploymentState(made.id, 'success', `${tag} runs in ${ring.name}.`);
+      return `Deployment ${made.id}.`;
+    },
+  });
+  return { command, says, facts, refusals, steps };
 }

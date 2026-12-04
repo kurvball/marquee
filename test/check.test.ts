@@ -106,7 +106,7 @@ describe('marquee check at pr', () => {
     expect(commit.gates[0]!.says).toMatch(
       /^commit [0-9a-f]{7} message:1:\d+ uses a name reserved for a private project./,
     );
-    const event = join(lib.dir, '..', `${PLANTED}-event.json`);
+    const event = join(lib.dir, '.git', `${PLANTED}-event.json`);
     writeFileSync(
       event,
       JSON.stringify({
