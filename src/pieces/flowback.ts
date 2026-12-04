@@ -7,7 +7,7 @@ export interface Missing {
   readonly from: string;
 }
 
-interface Commit {
+export interface Commit {
   readonly sha: string;
   readonly parents: readonly string[];
   readonly subject: string;

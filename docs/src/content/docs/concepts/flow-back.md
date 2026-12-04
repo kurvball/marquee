@@ -20,7 +20,8 @@ commit the release lacks whether its fix is there anyway:
 3. **A commit is there** when the release holds it, holds a commit whose trailer names it, holds the commit its own
    trailer names, or holds one with the same patch. The trailer covers a pick whose conflicts changed its patch.
 4. **By hand:** a commit with a `Marquee-Ported: <sha>` trailer covers that fix; one with
-   `Marquee-Not-Needed: <sha> <why>` declares that this line doesn't need it, and why.
+   `Marquee-Not-Needed: <sha> <why>` declares that this line doesn't need it. The reason, after the sha, goes into
+   the release notes.
 
 Marquee's own picks use `git cherry-pick -x`, so rules 2 and 3 hold without anyone writing a trailer.
 

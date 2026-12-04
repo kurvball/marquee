@@ -39,6 +39,9 @@ With the reusable `marquee-hotfix.yml`, labelling the pull request `hotfix` does
 label is added after it merged. A pull request from a fork runs with a read-only token, so the workflow can't push for
 it: a maintainer runs `marquee hotfix --pr 212 --yes` with their own `gh` login instead.
 
+Merge that pull request, and the line's own Version Packages pull request releases the next patch, `v0.4.3`. A
+project with rings sends it straight to the first ring marked `hotfix: true`, skipping staging.
+
 The lane always targets the line production runs. Patching an older line, one production left behind, is a pick by
 hand.
 
@@ -48,21 +51,22 @@ hand.
 - A pull request rebased onto `main` is one pick per commit, in order, when the commits just before its merge commit
   carry the subjects of its own commits.
 - A squashed pull request is one pick, its commit.
+- A pull request that looks rebased, its last commit's subject on the merge commit, but whose earlier commits don't
+  match, is refused: name its commits with `--commit`, oldest first.
 - `--commit <sha>` picks commits that are on `main` already, for a fix that came in without a pull request.
 
 ## Run it again
 
 Running the lane again is safe. When the line already holds the fixes, there is nothing to pick. When the branch it
-pushed holds the same files, it stays; when it doesn't, it is replaced, with `--force-with-lease` so nobody's push is
-lost. An open pull request from that branch is kept, not opened twice.
-
-Merge that pull request, and the line's own Version Packages pull request releases the next patch, `v0.4.3`. A
-project with rings sends it straight to the first ring marked `hotfix: true`, skipping staging.
+pushed holds the same files, it stays. When it doesn't, because the line moved on, it is replaced, but only while
+every commit on it is one of Marquee's own picks: once someone pushed a commit of their own there, Marquee refuses
+rather than drop it, and asks for the pull request to be merged or closed first. An open pull request from that branch
+is kept, with its title and description brought up to date, not opened twice.
 
 ## When a pick conflicts
 
-A pick that doesn't apply is refused before anything is pushed, with the files and the commands to port it by hand.
-Port it, open the pull request into the line yourself, and keep the `-x` trailer `git cherry-pick -x` writes: it is
+A pick that doesn't apply is refused before anything is pushed, with the files and the commands to port the picks
+by hand, in order, starting with the cut. Port them, open the pull request into the line yourself, and keep the `-x` trailer `git cherry-pick -x` writes: it is
 how the flow-back gate knows the fix reached the line.
 
 ## Fix on the line first

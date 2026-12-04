@@ -1,7 +1,7 @@
 import { type Context, onRecord } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
-import { missingFixes } from '../pieces/flowback.ts';
+import { commitsIn, missingFixes } from '../pieces/flowback.ts';
 import { type Pick, type Picked, pickOnto } from '../pieces/picks.ts';
 import { lineBranches, onMain, productionOf } from '../rings.ts';
 import { lineFor, versionOfTag } from '../semver.ts';
@@ -24,7 +24,7 @@ function pick(ctx: Context, sha: string): Pick {
   };
 }
 
-function rebasedPicks(ctx: Context, merge: string, subjects: readonly string[]): Pick[] | null {
+function rebasedPicks(ctx: Context, merge: string, subjects: readonly string[]): Pick[] | 'unclear' | null {
   if (subjects.length < 2 || parentsOf(ctx, merge).length > 1) return null;
   const shas = ctx.git.lines([
     'rev-list',
@@ -33,9 +33,13 @@ function rebasedPicks(ctx: Context, merge: string, subjects: readonly string[]):
     `--max-count=${subjects.length}`,
     merge,
   ]);
-  if (shas.length !== subjects.length) return null;
   const picks = shas.map((sha) => pick(ctx, sha));
-  return picks.every((each, at) => !each.merge && each.subject === subjects[at]) ? picks : null;
+  if (
+    picks.length === subjects.length &&
+    picks.every((each, at) => !each.merge && each.subject === subjects[at])
+  )
+    return picks;
+  return picks.at(-1)?.subject === subjects.at(-1) ? 'unclear' : null;
 }
 
 function picksOf(
@@ -67,6 +71,13 @@ function picksOf(
     }
     const merge = ctx.git.out(['rev-parse', `${pr.mergeCommit}^{commit}`]);
     const rebased = rebasedPicks(ctx, merge, pr.commits ?? []);
+    if (rebased === 'unclear') {
+      refusals.push({
+        gate: 'hotfix',
+        says: `#${number} looks rebased onto ${ctx.config.lines.main}, but the ${pr.commits?.length ?? 0} commits ending at ${merge.slice(0, 12)} don't carry its commits' subjects: name them with --commit <sha>,<sha>…, oldest first.`,
+      });
+      continue;
+    }
     if (rebased === null) picks.push({ ...pick(ctx, merge), subject: pr.title });
     else picks.push(...rebased);
     titles.push(`#${number} ${pr.title}`);
@@ -94,17 +105,39 @@ function picksOf(
 const trailers = (picks: readonly Pick[]): string =>
   picks.map((each) => `- ${each.subject}\n  (cherry picked from commit ${each.source})`).join('\n');
 
-function pushAndOpen(
+interface Delivery {
+  readonly steps: Step[];
+  readonly refusals: Refusal[];
+}
+
+function deliver(
   ctx: Context,
   picked: Picked,
   head: string,
   base: string,
   title: string,
   body: string,
-): Step[] {
+): Delivery {
   const remote = ctx.git.remoteBranches().includes(head)
     ? ctx.git.out(['rev-parse', `refs/remotes/origin/${head}`])
     : null;
+  const theirs =
+    remote === null
+      ? []
+      : commitsIn(ctx, [`${picked.base}..${remote}`]).filter(
+          (commit) => !commit.body.includes('(cherry picked from commit '),
+        );
+  if (theirs.length > 0) {
+    return {
+      steps: [],
+      refusals: [
+        {
+          gate: 'hotfix',
+          says: `${head} holds ${theirs.map((each) => `${each.sha.slice(0, 7)} "${each.subject}"`).join(', ')}, which no run of marquee hotfix made, so it isn't replaced: merge or close its pull request, or delete the branch, then run again.`,
+        },
+      ],
+    };
+  }
   const same =
     remote !== null &&
     ctx.git.out(['rev-parse', `${remote}^{tree}`]) === ctx.git.out(['rev-parse', `${picked.tip}^{tree}`]);
@@ -128,11 +161,18 @@ function pushAndOpen(
   if (open !== null) {
     steps.push({
       piece: 'hotfix',
-      does: `Keep #${open.number}, already open from ${head} into ${base}`,
-      call: `${base} ← ${head}`,
-      act: () => `#${open.number}`,
+      does: `Keep #${open.number}, already open from ${head} into ${base}, with its title and description brought up to date`,
+      call: onRecord(
+        ctx,
+        `gh pr edit ${open.number} --title "${title}" --body <the picks>`,
+        `#${open.number}'s title`,
+      ),
+      act: () => {
+        ctx.record.editPullRequest(open.number, { title, body });
+        return `#${open.number}`;
+      },
     });
-    return steps;
+    return { steps, refusals: [] };
   }
   steps.push({
     piece: 'hotfix',
@@ -144,22 +184,29 @@ function pushAndOpen(
     ),
     act: () => `#${ctx.record.openPullRequest({ base, head, title, body })}`,
   });
-  return steps;
+  return { steps, refusals: [] };
 }
 
 function handPort(
-  first: string[],
+  first: readonly string[],
   head: string,
   from: string,
-  conflict: { source: string; files: readonly string[] },
-  merge: boolean,
   into: string,
+  picks: readonly Pick[],
+  picked: Picked,
 ): string {
+  const named = picked.conflicts
+    .map((each) => `${each.source.slice(0, 7)} (${each.files.join(', ') || 'git names no file'})`)
+    .join(', ');
+  const already = new Set(picked.already.map((each) => each.source));
   return [
-    `${conflict.source.slice(0, 7)} doesn't apply cleanly on ${into}: ${conflict.files.join(', ') || 'git names no file'}. Port it by hand:`,
+    `${named} ${picked.conflicts.length === 1 ? "doesn't" : "don't"} apply cleanly on ${into}. Port the picks by hand, in order:`,
     ...first,
     `git fetch origin && git switch -c ${head} ${from}`,
-    `git cherry-pick -x${merge ? ' -m 1' : ''} ${conflict.source}  (resolve, git add, git cherry-pick --continue)`,
+    ...picks
+      .filter((each) => !already.has(each.source))
+      .map((each) => `git cherry-pick -x${each.merge ? ' -m 1' : ''} ${each.source}`),
+    'When a pick stops: resolve, git add, then git cherry-pick --continue.',
     `git push -u origin ${head}, then open a pull request into ${into}.`,
   ].join('\n');
 }
@@ -243,11 +290,10 @@ export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
   }
   if (refusals.length > 0) return { command: 'hotfix', says, facts, refusals, steps: [] };
   const picked = pickOnto(ctx, onto, picks);
-  for (const conflict of picked.conflicts) {
-    const merge = picks.find((each) => each.source === conflict.source)?.merge ?? false;
-    refusals.push({ gate: 'hotfix', says: handPort(first, head, `origin/${line}`, conflict, merge, line) });
+  if (picked.conflicts.length > 0) {
+    const port = handPort(first, head, `origin/${line}`, line, picks, picked);
+    return { command: 'hotfix', says, facts, refusals: [{ gate: 'hotfix', says: port }], steps: [] };
   }
-  if (refusals.length > 0) return { command: 'hotfix', says, facts, refusals, steps: [] };
   if (picked.applied.length === 0) {
     return {
       command: 'hotfix',
@@ -266,8 +312,10 @@ export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
   });
   const title = `Hotfix: ${titles.join('; ')}, to ${line}`;
   const body = `Cherry-picked from ${ctx.config.lines.main} onto ${line}, cut from ${production.tag}, which production runs.\n\n${trailers(picked.applied)}`;
-  steps.push(...pushAndOpen(ctx, picked, head, line, title, body));
-  return { command: 'hotfix', says, facts, refusals, steps };
+  const delivery = deliver(ctx, picked, head, line, title, body);
+  if (delivery.refusals.length > 0)
+    return { command: 'hotfix', says, facts, refusals: delivery.refusals, steps: [] };
+  return { command: 'hotfix', says, facts, refusals, steps: [...steps, ...delivery.steps] };
 }
 
 export function forwardPlan(ctx: Context): Plan {
@@ -297,17 +345,10 @@ export function forwardPlan(ctx: Context): Plan {
   }
   const picks = missing.map((each) => pick(ctx, each.sha));
   const picked = pickOnto(ctx, main, picks);
-  const refusals: Refusal[] = picked.conflicts.map((conflict) => ({
-    gate: 'hotfix',
-    says: handPort(
-      [],
-      head,
-      `origin/${into}`,
-      conflict,
-      picks.find((each) => each.source === conflict.source)?.merge ?? false,
-      into,
-    ),
-  }));
+  const refusals: Refusal[] =
+    picked.conflicts.length > 0
+      ? [{ gate: 'hotfix', says: handPort([], head, `origin/${into}`, into, picks, picked) }]
+      : [];
   if (refusals.length > 0 || picked.applied.length === 0) {
     return {
       command: 'hotfix',
@@ -328,6 +369,8 @@ export function forwardPlan(ctx: Context): Plan {
   ];
   const title = `Forward-port ${line} to ${into}`;
   const body = `${line} holds fixes ${into} lacks; this brings them forward, each with its -x trailer.\n\n${trailers(picked.applied)}`;
-  steps.push(...pushAndOpen(ctx, picked, head, into, title, body));
-  return { command: 'hotfix', says, facts, refusals, steps };
+  const delivery = deliver(ctx, picked, head, into, title, body);
+  if (delivery.refusals.length > 0)
+    return { command: 'hotfix', says, facts, refusals: delivery.refusals, steps: [] };
+  return { command: 'hotfix', says, facts, refusals, steps: [...steps, ...delivery.steps] };
 }

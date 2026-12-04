@@ -50,6 +50,12 @@ interface ApiStatus {
   state: DeploymentState;
 }
 
+const subjectOf = (message: string | undefined): string =>
+  (message ?? '')
+    .split(/\n\s*\n/)[0]!
+    .replace(/\s*\n\s*/g, ' ')
+    .trim();
+
 const pullOf = (found: ApiPull): PullRequest => ({
   number: found.number,
   title: found.title,
@@ -218,12 +224,15 @@ export class GitHubRecord implements RecordStore {
     const found = this.api(`repos/${this.repository}/pulls/${number}`, { missing: 'none' }) as ApiPull | null;
     if (found === null) return null;
     if (!found.merged_at) return pullOf(found);
-    const listed = this.api(`repos/${this.repository}/pulls/${number}/commits?per_page=100`);
-    const commits = Array.isArray(listed)
-      ? listed.map(
-          (each) => String((each as { commit?: { message?: string } }).commit?.message ?? '').split('\n')[0]!,
-        )
-      : [];
+    const commits: string[] = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const listed = this.api(`repos/${this.repository}/pulls/${number}/commits?per_page=100&page=${page}`);
+      if (!Array.isArray(listed)) break;
+      commits.push(
+        ...listed.map((each) => subjectOf((each as { commit?: { message?: string } }).commit?.message)),
+      );
+      if (listed.length < 100) break;
+    }
     return { ...pullOf(found), commits };
   }
 
@@ -233,6 +242,10 @@ export class GitHubRecord implements RecordStore {
     const found = this.api(`repos/${this.repository}/pulls?${query}`);
     const first = Array.isArray(found) ? (found[0] as ApiPull | undefined) : undefined;
     return first ? pullOf(first) : null;
+  }
+
+  editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void {
+    this.api(`repos/${this.repository}/pulls/${number}`, { method: 'PATCH', body: pull });
   }
 
   openPullRequest(pull: NewPullRequest): number {

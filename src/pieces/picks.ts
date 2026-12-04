@@ -8,6 +8,7 @@ export interface Pick {
 }
 
 export interface Picked {
+  readonly base: string;
   readonly tip: string;
   readonly applied: readonly Pick[];
   readonly already: readonly Pick[];
@@ -39,7 +40,8 @@ export function withTrailer(message: string, source: string): string {
 const treeOf = (ctx: Context, commit: string): string => ctx.git.out(['rev-parse', `${commit}^{tree}`]);
 
 export function pickOnto(ctx: Context, onto: string, picks: readonly Pick[]): Picked {
-  let tip = ctx.git.out(['rev-parse', `${onto}^{commit}`]);
+  const base = ctx.git.out(['rev-parse', `${onto}^{commit}`]);
+  let tip = base;
   const applied: Pick[] = [];
   const already: Pick[] = [];
   const conflicts: { source: string; files: string[] }[] = [];
@@ -82,5 +84,5 @@ export function pickOnto(ctx: Context, onto: string, picks: readonly Pick[]): Pi
     tip = made.stdout.trim();
     applied.push(pick);
   }
-  return { tip, applied, already, conflicts };
+  return { base, tip, applied, already, conflicts };
 }

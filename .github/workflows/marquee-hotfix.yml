@@ -52,7 +52,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           $MARQUEE hotfix --pr "$PR" --yes --json > pick.json || { cat pick.json; exit 1; }
-          echo "head=$(node -p 'require("./pick.json").facts.head')" >> "$GITHUB_OUTPUT"
+          echo "head=$(node -p 'const r = require("./pick.json"); r.steps.length > 0 ? r.facts.head : ""')" >> "$GITHUB_OUTPUT"
         env:
           MARQUEE: ${{ inputs.marquee }}
           PR: ${{ github.event.pull_request.number }}

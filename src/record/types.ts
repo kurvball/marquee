@@ -74,6 +74,7 @@ export interface RecordStore {
   pullRequest(number: number): PullRequest | null;
   pullRequestFrom(head: string, base: string): PullRequest | null;
   openPullRequest(pull: NewPullRequest): number;
+  editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;
   setDeploymentState(id: string, state: DeploymentState, description: string): void;

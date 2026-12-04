@@ -148,6 +148,13 @@ export class FileRecord implements RecordStore {
     return number;
   }
 
+  editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void {
+    this.data.pulls = (this.data.pulls ?? []).map((each) =>
+      each.number === number ? { ...each, title: pull.title } : each,
+    );
+    this.save();
+  }
+
   notes(tag: string): string | null {
     return this.asset(tag, '.notes.md');
   }

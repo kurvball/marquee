@@ -80,4 +80,46 @@ describe('what the hotfix lane picks', () => {
     expect(line.code).toBe(1);
     expect(line.out).toContain('lands fixes on the line first (lines.fix-lands: line)');
   });
+
+  it('replaces its own branch when the line moves, and refuses to replace one someone pushed to', () => {
+    const { app: a, origin } = app(repos);
+    const fix = mergeToMain(a, 'fix', { 'src/a.ts': 'a, fixed\n' }, 'Fix a');
+    a.git('push', '-q', 'origin', 'main');
+    record(a, { pulls: [pull(12, 'Fix a', fix)] });
+    expect(cli(a.dir, ['hotfix', '--pr', '12', ...RECORD, '--yes']).code).toBe(0);
+    const head = 'marquee/hotfix/release-0.4-12';
+    const onLine = (message: string, files: Record<string, string>): void => {
+      a.git('fetch', '-q', 'origin');
+      a.git('switch', '-q', '-C', 'line', 'origin/release/0.4');
+      a.commit(message, files);
+      a.git('push', '-q', 'origin', 'line:release/0.4');
+      a.git('switch', '-q', 'main');
+      a.git('fetch', '-q', 'origin');
+    };
+    onLine('Another fix on the line', { 'src/c.ts': 'c\n' });
+    const again = cli(a.dir, ['hotfix', '--pr', '12', ...RECORD, '--yes']);
+    expect(again.code).toBe(0);
+    expect(again.out).toContain(`Push the picks as ${head}, replacing what an earlier run pushed there`);
+    expect(inOrigin(origin, 'show', `${head}:src/c.ts`)).toBe('c\n');
+    a.git('fetch', '-q', 'origin');
+    a.git('switch', '-q', '-c', 'theirs', `origin/${head}`);
+    a.commit('A fixup pushed by hand', { 'src/b.ts': 'b, by hand\n' });
+    a.git('push', '-q', 'origin', `theirs:${head}`);
+    a.git('switch', '-q', 'main');
+    onLine('A third fix on the line', { 'src/d.ts': 'd\n' });
+    const refused = cli(a.dir, ['hotfix', '--pr', '12', ...RECORD, '--yes']);
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain('"A fixup pushed by hand", which no run of marquee hotfix made');
+    expect(inOrigin(origin, 'log', '-1', '--format=%s', head)).toBe('A fixup pushed by hand\n');
+  });
+
+  it('refuses a pull request that looks rebased but whose commits it cannot match', () => {
+    const { app: a } = app(repos);
+    a.commit('Unrelated work', { 'src/b.ts': 'b2\n' });
+    const last = a.commit('Fix a, part two', { 'src/a.ts': 'a2\n' });
+    record(a, { pulls: [pull(7, 'Fix a', last, { commits: ['Fix a, part one', 'Fix a, part two'] })] });
+    const refused = cli(a.dir, ['hotfix', '--pr', '7', ...RECORD]);
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain('#7 looks rebased onto main, but the 2 commits ending at');
+  });
 });

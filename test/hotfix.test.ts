@@ -74,7 +74,7 @@ describe('marquee hotfix', () => {
     const said = cli(a.dir, ['hotfix', '--pr', '12', '--record', 'file:record.json', '--yes']);
     expect(said.code).toBe(1);
     expect(said.out).toContain(
-      `${fix.slice(0, 7)} doesn't apply cleanly on release/0.4: src/a.ts. Port it by hand:`,
+      `${fix.slice(0, 7)} (src/a.ts) doesn't apply cleanly on release/0.4. Port the picks by hand, in order:`,
     );
     expect(said.out).toContain(`git cherry-pick -x -m 1 ${fix}`);
     expect(said.out).toContain('git push origin v0.4.2^{commit}:refs/heads/release/0.4');
