@@ -2,6 +2,15 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 0.4.0
+
+_Released 2026-12-04._
+
+### Minor Changes
+
+- The gate answer: what a tool prints with `--gate`, defined in `schema/v1/check.schema.json` as `$defs.answer`, with samples. It holds `v`, `ok` and a one-line `summary`, and optionally Markdown `details`, `annotations` in files (`file`, `level`, `message`, and `line`, `endLine`, `column`, `endColumn`, `title` and a stable `id`), `links` (`title`, `url`, `kind`) and the `tool` that answered. A reader ignores fields it doesn't know. `marquee check` lifts a gate's answer into its result and prints its summary, says what is wrong with an answer that breaks the contract, and treats an exit other than 0 or 1 as an error rather than a verdict; the built-in gates answer the same way.
+- Rings, promotion, rollback and desktop channels. `marquee promote <release> <ring>` moves a release into a ring after the ring before it, only for the ring's approvers, runs the ring's gates, moves its desktop channels in the update feed (with `--rollout` for a staged share), publishes a draft Release at the last ring, and records a Deployment with the approval, the manifest, the channels and the migrations. `marquee rollback <ring>` takes a ring back to the release before, pausing its channels and moving npm's dist-tag back, and refuses over a contracting migration or outside the range the older servers accept (`desktop-minimum`). `electron` units build once per identity and target, on each target's own runner with `marquee build` and the reusable `marquee-desktop.yml`, which seals one release and refuses files built at another commit; signing runs as a command with secrets named per OS from a custody (`github-environment`, or `env` for a proof), refused before anything runs when the job lacks one. Electron feeds are written per channel and platform and read by electron-updater's own code in the tests. `migrations` units sort each migration into expand, contract or unknown, from its SQL or a declaration, refuse an unknown one at the release and a contract promoted past a release older than it `needs`; `store` units check a local store both ways at each release. The reusable `marquee-promote.yml` and `marquee-rollback.yml` run promotion and rollback from a workflow, and `marquee-release.yml` takes `release: false` to leave the release to another workflow.
+
 ## 0.3.0
 
 _Released 2026-12-04._
