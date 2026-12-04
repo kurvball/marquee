@@ -6,6 +6,9 @@ units:
   docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: marquee.kurvball.ca }
 gates:
   ashlar: { at: [pr], run: 'pnpm exec ashlar check --gate --since {base}' }
+  rehearse:
+    at: [pr]
+    run: pnpm exec rehearse compare --base {base} --announce-from changesets 'contracts/**' --gate
 names:
   reserved:
     - 2da6b8469bef50bac52c74a888801564739c60191cebcd404b00d23e11e4aeaf

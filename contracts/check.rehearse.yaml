@@ -1,0 +1,7 @@
+name: 'The gates and one gate answer, as marquee check --json prints them'
+describe: 'A gate that prints the gate answer: its summary, details, annotations, links and tool, as the family report reads them from check.schema.json.'
+covers: ['src/commands/check.ts', 'src/pieces/gates.ts', 'schema/v1/check.schema.json', 'contracts/run.mjs']
+run: node contracts/run.mjs {{output}} check --at pr --only answer --base main --json > {{output}}/check.json
+output:
+  file: check.json
+  layout: json
