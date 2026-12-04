@@ -18,6 +18,10 @@ lines:
   fix-lands: main
 ```
 
+A line starts from the files at the tag it is cut from, its `marquee.yaml` and `.changeset/` included. Name the line,
+and set up Changesets, before the release that production will run: a line cut from an older tag has no `lines`, and
+its version step has no Changesets to run.
+
 ## Fix on main first
 
 Merge the fix into `main` as usual, then hand it to the lane. Marquee reads production's tag from its Deployment, cuts

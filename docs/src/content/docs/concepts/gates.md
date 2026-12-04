@@ -94,7 +94,8 @@ A gate that should run for every release lists both `release` and `hotfix`.
 ## Placeholders
 
 Marquee fills these in, shell-quoted, before it runs a command: `{base}`, `{head}`, `{target}`, `{tag}`, `{version}`,
-`{line}`, `{ring}` and `{production}`, production's tag. Any other word in braces is left as written.
+`{line}`, `{ring}` and `{production}`: production's tag, or at a release, the release before it on its line. Any other
+word in braces is left as written. [Add a gate](/guides/add-a-gate/) has each one's value at each moment.
 
 ## The built-in gates
 

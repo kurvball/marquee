@@ -62,6 +62,7 @@ jobs:
       pull-requests: write
       actions: write
       deployments: write
+      id-token: write
     uses: kurvball/marquee/.github/workflows/marquee-release.yml@<sha> # v0.4.0
     with:
       release: false

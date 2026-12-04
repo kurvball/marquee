@@ -21,13 +21,18 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
 
 <Steps>
 
-1. Make a library with a version and one release tag:
+1. Make a library with a version, a changelog and one release tag:
 
    ```sh title="Terminal"
    mkdir lib && cd lib && git init -q -b main
    printf '{ "name": "@acme/lib", "version": "1.0.0" }\n' > package.json
+   printf '# Changelog\n\nWhat changed in each version of @acme/lib.\n\n## 1.0.0\n\n- The first version.\n' > CHANGELOG.md
+   printf 'record.json\nrecord.json.assets/\n.marquee/\nnode_modules/\n' > .gitignore
    git add -A && git commit -qm "Start the library" && git tag -a v1.0.0 -m v1.0.0
    ```
+
+   A release's notes are the changelog's section for its version, and each new section goes below the
+   introduction. Git ignores the record and what Marquee builds, which the next units make.
 
 2. Write its `marquee.yaml`. A library names its package and nothing else:
 
@@ -71,13 +76,13 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
        npm publish acme-lib-1.0.0.tgz --tag latest --access public
        Skipped: the NPM_PUBLISH switch is off.
     2. Record v1.0.0 in production
-       POST repos/<repository>/deployments (environment production, ref v1.0.0, task marquee:promote), then its status: success
+       /home/you/lib/record.json: a Deployment of v1.0.0 to production, then its status: success
 
    Nothing was done. Run again with --yes to do it.
    ```
 
-   The plan lists each step with the command it runs or the API call it makes, ending with the Deployment that would
-   record `v1.0.0` in production. A step behind a switch that is off, such as publishing to npm, says so. `plan`
-   never acts.
+   The plan lists each step with the command it runs or what it writes to the record, ending with the Deployment
+   that would record `v1.0.0` in production. On GitHub, that step names the API call instead. A step behind a switch
+   that is off, such as publishing to npm, says so. `plan` never acts.
 
 </Steps>
