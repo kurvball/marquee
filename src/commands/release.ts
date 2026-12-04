@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Moment } from '../config/types.ts';
-import { type Context, onRecord, packageName, versionNow } from '../context.ts';
+import { type Context, distTagFor, onRecord, packageName, versionNow } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { changelogSection } from '../pieces/changelog.ts';
@@ -81,7 +81,9 @@ export function releasePlan(ctx: Context): Plan {
   const main = line === ctx.config.lines.main;
   const previous = previousOn(ctx, tag);
   const environment = environmentOf(ctx.config, lastRing(ctx.config), line);
-  const released = ctx.record.release(tag);
+  const found = ctx.record.release(tag);
+  const leftover = found !== null && found.draft && ctx.config.implicitRing;
+  const released = leftover ? null : found;
   const recorded =
     !ctx.config.implicitRing ||
     ctx.record.deployments(environment).some((each) => each.ref === tag && each.state === 'success');
@@ -96,6 +98,12 @@ export function releasePlan(ctx: Context): Plan {
   ];
   const facts = { version, release: tag, line, state, previous };
   const refusals: Refusal[] = [];
+  if (leftover) {
+    refusals.push({
+      gate: 'release',
+      says: `A draft Release ${tag} is left over from a run that stopped before publishing it: delete it (gh release delete ${tag}) and run again.`,
+    });
+  }
   if (state === 'elsewhere') {
     refusals.push({
       gate: 'release',
@@ -257,7 +265,7 @@ export function releasePlan(ctx: Context): Plan {
     });
   }
   if (npm !== undefined && npm.kind === 'npm' && ctx.config.implicitRing && !published) {
-    const distTag = main ? 'latest' : `release-${versionNow(ctx.config).major}.x`;
+    const distTag = distTagFor(ctx.config, line, versionNow(ctx.config).major);
     const packed = tarballOf(ctx, npm, tag);
     const tarball = join(work.out, packed);
     if (released) {

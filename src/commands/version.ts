@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Context, packageName, versionNow, runCommand } from '../context.ts';
+import { type Context, packageName, versionNow, runCommand, withheld } from '../context.ts';
 import type { Plan, Step } from '../plan.ts';
 import { execArgs, managerOf } from '../pm.ts';
 import { tidyChangelog } from '../pieces/changelog.ts';
@@ -62,7 +62,7 @@ export function versionPlan(ctx: Context): Plan {
     does: "Run Changesets' version step: the version in package.json, and a changelog section from the changesets",
     run: changeset,
     act: () => {
-      const ran = ctx.run(changeset[0]!, changeset.slice(1), { cwd: ctx.config.root });
+      const ran = ctx.run(changeset[0]!, changeset.slice(1), { cwd: ctx.config.root, env: withheld() });
       if (ran.status !== 0)
         throw new Error(`${changeset.join(' ')} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
       return `${name} is now ${formatVersion(versionNow(ctx.config))}.`;

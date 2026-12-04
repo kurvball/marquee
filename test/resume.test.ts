@@ -160,3 +160,32 @@ describe('keeping a unit', () => {
     expect(run(lib.dir, false).steps[1]!.does).toBe('Build assets at v1.1.0');
   });
 });
+
+describe('a draft Release left over', () => {
+  it('is refused for a library, with how to clear it, instead of counting as released', () => {
+    const { lib } = library();
+    lib.write(
+      'record.json',
+      JSON.stringify({
+        v: 1,
+        deployments: [],
+        releases: [
+          {
+            tag: 'v1.1.0',
+            draft: true,
+            prerelease: false,
+            createdAt: '2026-12-03T00:00:00Z',
+            publishedAt: null,
+            assets: [],
+          },
+        ],
+      }),
+    );
+    expect(run(lib.dir, false).refusals).toEqual([
+      {
+        gate: 'release',
+        says: 'A draft Release v1.1.0 is left over from a run that stopped before publishing it: delete it (gh release delete v1.1.0) and run again.',
+      },
+    ]);
+  });
+});

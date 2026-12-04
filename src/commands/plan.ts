@@ -1,5 +1,5 @@
 import type { NpmUnit, Ring } from '../config/types.ts';
-import { type Context, onRecord, packageName, versionNow } from '../context.ts';
+import { type Context, distTagFor, onRecord, packageName, versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { GitHubRecord } from '../record/github.ts';
@@ -71,7 +71,7 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] 
   const main = line === ctx.config.lines.main;
   for (const unit of ctx.config.units) {
     if (unit.kind === 'npm') {
-      const distTag = main ? 'latest' : `release-${versionOfTag(ctx.config.tag, tag)?.major ?? 0}.x`;
+      const distTag = distTagFor(ctx.config, line, versionOfTag(ctx.config.tag, tag)?.major ?? 0);
       const on = ctx.env.NPM_PUBLISH === 'true';
       steps.push({
         piece: 'npm',

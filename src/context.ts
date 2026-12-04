@@ -129,11 +129,17 @@ export const WITHHELD: readonly string[] = [
   'MARQUEE_SECRETS',
 ];
 
+export const withheld = (): Record<string, undefined> =>
+  Object.fromEntries(WITHHELD.map((name) => [name, undefined]));
+
+export function distTagFor(config: Config, line: string, major: number): string {
+  return line === config.lines.main ? 'latest' : `release-${major}.x`;
+}
+
 export function runCommand(ctx: Context, command: string, env: Readonly<Record<string, string>> = {}): Ran {
   const bin = join(ctx.config.root, 'node_modules', '.bin');
-  const withheld = Object.fromEntries(WITHHELD.map((name) => [name, undefined]));
   return ctx.run('sh', ['-c', command], {
     cwd: ctx.config.root,
-    env: { ...withheld, ...env, PATH: `${bin}${delimiter}${ctx.env.PATH ?? process.env.PATH ?? ''}` },
+    env: { ...withheld(), ...env, PATH: `${bin}${delimiter}${ctx.env.PATH ?? process.env.PATH ?? ''}` },
   });
 }

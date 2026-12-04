@@ -39,8 +39,9 @@ workflow running it has:
 - in a release or promote workflow, the environment's secrets reach the commands that need them.
 
 Marquee withholds the job's tokens (`GH_TOKEN`, `GITHUB_TOKEN`, `NODE_AUTH_TOKEN`, `NPM_TOKEN` and the Actions runtime
-and OIDC tokens) from every command `marquee.yaml` names: a build, a gate or a smoke command never sees them. Marquee
-uses them itself, through `gh`, `git` and `npm`. So treat `marquee.yaml` as code, guard it with `CODEOWNERS`, and run the release, promote, hotfix and rollback
+and OIDC tokens) from every command `marquee.yaml` names, and from the package manager's own scripts it runs (`pnpm pack`, Changesets'
+version step): a build, a gate, a smoke command or a `prepack` script never sees them. Marquee uses them itself, through
+`gh`, `git` and `npm`. So treat `marquee.yaml` as code, guard it with `CODEOWNERS`, and run the release, promote, hotfix and rollback
 workflows only from protected branches and tags. The reusable checks workflow runs on `pull_request` and receives no
 secret; never call a Marquee workflow from `pull_request_target`.
 

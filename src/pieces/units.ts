@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { basename, join } from 'node:path';
 import { tarballOf } from '../commands/plan.ts';
 import type { FilesUnit, NpmUnit, PagesUnit, Unit } from '../config/types.ts';
-import { type Context, runCommand } from '../context.ts';
+import { type Context, runCommand, withheld } from '../context.ts';
 import { sha256 } from '../json.ts';
 import type { Step } from '../plan.ts';
 import { managerOf } from '../pm.ts';
@@ -43,7 +43,7 @@ export function artifactOf(file: string): Artifact {
 }
 
 function must(ctx: Context, argv: readonly string[], cwd: string, env?: Record<string, string>): void {
-  const ran = ctx.run(argv[0]!, argv.slice(1), { cwd, env });
+  const ran = ctx.run(argv[0]!, argv.slice(1), { cwd, env: { ...withheld(), ...env } });
   if (ran.status !== 0) throw new Error(`${shown(argv)} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
 }
 
