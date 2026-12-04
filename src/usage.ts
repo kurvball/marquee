@@ -184,7 +184,7 @@ export const COMMANDS: readonly CommandSpec[] = [
         flag: '--input-commit',
         value: '<sha>',
         says: "Deploys with the ring's input as this commit holds it, instead of the newest on main, or, for a line's release, the one the ring runs with.",
-        since: 'unreleased',
+        since: '0.5.0',
       },
       { flag: '--yes', says: 'Does what the plan says.', since: '0.4.0' },
       ...COMMON_OPTIONS,

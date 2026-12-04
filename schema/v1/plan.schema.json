@@ -101,7 +101,7 @@
           "additionalProperties": false,
           "required": ["path", "commit"],
           "description": "For promote: the ring's input, the configuration it deploys with, and the commit it is taken at.",
-          "x-added-in": "unreleased",
+          "x-added-in": "0.5.0",
           "properties": {
             "path": {
               "type": "string",
