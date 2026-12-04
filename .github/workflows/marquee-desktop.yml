@@ -134,6 +134,7 @@ jobs:
           path: ${{ inputs.working-directory }}/.marquee/parts
           include-hidden-files: true
           if-no-files-found: error
+          retention-days: 1
 
   seal:
     name: Seal the release
@@ -179,5 +180,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marquee-release
-          path: ${{ inputs.working-directory }}/.marquee/out
+          path: |
+            ${{ inputs.working-directory }}/.marquee/out/*/manifest.json
+            ${{ inputs.working-directory }}/.marquee/out/*/SHA256SUMS
+            ${{ inputs.working-directory }}/.marquee/out/*/notes.md
           include-hidden-files: true
+          if-no-files-found: error
