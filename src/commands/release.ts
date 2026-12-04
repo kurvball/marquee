@@ -12,8 +12,8 @@ import { migrationsOf } from '../pieces/migrations.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
-import { artifactOf, filesIn, RELEASED_KINDS, unitSteps, type Work, workFolder } from '../pieces/units.ts';
-import { environmentOf, lastRing, lineOf, versionTags } from '../rings.ts';
+import { artifactOf, filesIn, unitSteps, type Work, workFolder } from '../pieces/units.ts';
+import { environmentOf, lastRing, lineOf, productionOf, versionTags } from '../rings.ts';
 import { compareVersions, formatVersion, tagFor } from '../semver.ts';
 import { tarballOf } from './plan.ts';
 
@@ -132,13 +132,6 @@ export function releasePlan(ctx: Context): Plan {
       gate: 'release',
       says: `${ctx.config.changelog.file} has no section for ${version}: run the version step first.`,
     });
-  for (const unit of ctx.config.units) {
-    if (!RELEASED_KINDS.includes(unit.kind))
-      refusals.push({
-        gate: 'release',
-        says: `Unit \`${unit.name}\` is a \`${unit.kind}\` unit, which Marquee releases from 0.4.0.`,
-      });
-  }
   if (!released && state === 'here' && tagged !== ctx.git.out(['rev-parse', 'HEAD'])) {
     refusals.push({
       gate: 'release',
@@ -167,8 +160,12 @@ export function releasePlan(ctx: Context): Plan {
   }
   for (const unit of ctx.config.units) {
     if (unit.kind !== 'migrations' || released) continue;
-    if (before.migrations === null || before.migrations.length === 0) continue;
-    const had = new Set(before.migrations.map((each) => each.name));
+    const baseline =
+      before.migrations !== null && before.migrations.length > 0
+        ? before.migrations
+        : beforeOf(ctx, productionOf(ctx).tag).migrations;
+    if (baseline === null || baseline.length === 0) continue;
+    const had = new Set(baseline.map((each) => each.name));
     for (const migration of migrationsOf(ctx, unit).filter(
       (each) => !had.has(each.name) && each.kind === 'unknown',
     )) {

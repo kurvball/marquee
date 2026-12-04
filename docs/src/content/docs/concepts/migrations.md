@@ -41,9 +41,11 @@ units:
 
 ## The gate
 
-- **At the release,** a new migration Marquee can't read is refused until its kind is declared.
+- **At the release,** a new migration Marquee can't read is refused until its kind is declared. New means not in
+  the release before on the line, or, for the first on a line, not in the release production runs.
 - **At each promotion,** a contract with no `needs` is refused, and so is one while a ring, or an open release line,
-  still runs a release older than it needs. Marquee compares with what the ring ran before, or the release before on
+  still runs a release older than it needs. A line stays open until its branch is deleted, so close a line once
+  production has left it. Marquee compares with what the ring ran before, or the release before on
   the line; the first release that records any migration counts as the baseline, so adding a `migrations` unit to a project that
   already has some judges only the ones after.
 - **At a rollback,** going back over a contract, or a migration whose kind is unknown, is refused: the older release

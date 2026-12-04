@@ -39,7 +39,7 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   check: ['at', 'base', 'only'],
   docs: ['out'],
   hotfix: ['pr', 'commit'],
-  promote: ['rollout'],
+  promote: ['rollout', 'input-commit'],
   build: ['identity', 'target'],
 };
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
@@ -168,13 +168,22 @@ function dispatch(argv: readonly string[], io: Io): number {
     if (rollout !== null && (!Number.isInteger(rollout) || rollout < 0 || rollout > 100)) {
       throw new MarqueeError('usage', '--rollout takes a whole percentage, 0 to 100.');
     }
-    return carry(promotionPlan(ctx(), ring, { release, rollout, command: 'promote' }), true);
+    return carry(
+      promotionPlan(ctx(), ring, {
+        release,
+        rollout,
+        command: 'promote',
+        inputCommit: args.values.get('input-commit') ?? null,
+        acting: args.flags.has('yes'),
+      }),
+      true,
+    );
   }
   if (command === 'rollback') {
     const [ring, ...extra] = args.positional;
     if (ring === undefined || extra.length > 0)
       throw new MarqueeError('usage', 'marquee rollback takes one ring: marquee rollback <ring>.');
-    return carry(rollbackPlan(ctx(), ring), true);
+    return carry(rollbackPlan(ctx(), ring, args.flags.has('yes')), true);
   }
   if (command === 'build') {
     const [name, ...extra] = args.positional;

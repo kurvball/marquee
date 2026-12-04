@@ -5,19 +5,16 @@ import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
 import { channelFile, offered, pause } from '../pieces/feed.ts';
+import { rollbackServerSteps } from '../pieces/servers.ts';
+import { isObject } from '../json.ts';
 import { environmentOf, isRelease, lastRing, lineOf } from '../rings.ts';
 import { compareVersions, parseVersion, versionOfTag } from '../semver.ts';
 import { shown } from '../shell.ts';
-import { actorOf, approvalRefusals, desktopVersionOf, manifestOfRelease, ringNamed } from './plan.ts';
+import { actorOf, approvalRefusals, manifestOfRelease, ringNamed } from './plan.ts';
+import { desktopVersionOf } from './promote-desktop.ts';
 
-export function rollbackPlan(ctx: Context, ringName: string): Plan {
+export function rollbackPlan(ctx: Context, ringName: string, acting = false): Plan {
   const ring = ringNamed(ctx, ringName);
-  if (ring.servers !== null || ring.database !== null) {
-    throw new MarqueeError(
-      'usage',
-      `Ring \`${ring.name}\` moves servers or a database, which Marquee rolls back from 0.5.0.`,
-    );
-  }
   const environment = environmentOf(ctx.config, ring, ctx.config.lines.main);
   const history = ctx.record.deployments(environment).filter((each) => isRelease(ctx, each));
   const current = history.find((each) => each.state === 'success') ?? null;
@@ -64,7 +61,7 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
   }
   says.push(`It goes back to ${previous.ref}, which ran there before.`);
   const refusals: Refusal[] = [];
-  const approval = approvalRefusals(ctx, ring);
+  const approval = approvalRefusals(ctx, ring, acting);
   refusals.push(...approval.refusals);
   if (approval.says) says.push(approval.says);
   const now = manifestOfRelease(ctx, current.ref);
@@ -85,6 +82,19 @@ export function rollbackPlan(ctx: Context, ringName: string): Plan {
     }
   }
   const steps: Step[] = [];
+  if (ring.servers !== null) {
+    const target = ctx.config.targets.find((each) => each.name === ring.servers)!;
+    const recorded = isObject(previous.payload.revisions)
+      ? (previous.payload.revisions as Record<string, string>)
+      : null;
+    const back = rollbackServerSteps(ring, target, recorded, previous.ref);
+    steps.push(...back.steps);
+    refusals.push(...back.refusals);
+  }
+  if (ring.database !== null)
+    says.push(
+      `${ring.name}'s database stays as it is: data never goes back, and every migration since ${previous.ref} only expanded.`,
+    );
   if (ring.desktop !== null) {
     const desktop = ring.desktop;
     const unit = ctx.config.units.find(

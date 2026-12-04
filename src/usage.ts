@@ -167,8 +167,9 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: 'promote',
-    synopsis: 'marquee promote <release> <ring> [--rollout <percent>] [--yes] [--json]',
-    says: "Moves a release into a ring: approval, the order of rings (a line's release enters the first hotfix ring), the flow-back gate, migration kinds and needs, the range the servers accept, the ring's gates, then each desktop channel's feed (a channel never offers less than the one after it), the Release published at the last ring, and a Deployment recording who approved, each channel's version and the migrations applied.",
+    synopsis:
+      'marquee promote <release> <ring> [--rollout <percent>] [--input-commit <sha>] [--yes] [--json]',
+    says: "Moves a release into a ring: approval, the order of rings (a line's release enters the first hotfix ring), the flow-back gate, migration kinds and needs, the range the servers accept, the ring's gates, then the database's expanding migrations, the servers (a 0% candidate, a smoke, the jobs, then traffic, the worker first; plan mode in this version), the contracting and the environment's migrations, each desktop channel's feed (a channel never offers less than the one after it), the Release published at the last ring, and a Deployment recording who approved, each channel's version, the migrations applied, the revisions and the input commit.",
     exits:
       '0, 1 when a gate refuses or a step fails, or 2 when the command, the config or the record is wrong.',
     since: '0.4.0',
@@ -179,6 +180,12 @@ export const COMMANDS: readonly CommandSpec[] = [
         says: "Offers the release's desktop to this share of users, where the feed allows it.",
         since: '0.4.0',
       },
+      {
+        flag: '--input-commit',
+        value: '<sha>',
+        says: "Deploys with the ring's input as this commit holds it, instead of the newest on main, or, for a line's release, the one the ring runs with.",
+        since: 'unreleased',
+      },
       { flag: '--yes', says: 'Does what the plan says.', since: '0.4.0' },
       ...COMMON_OPTIONS,
     ],
@@ -187,7 +194,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'rollback',
     synopsis: 'marquee rollback <ring> [--yes] [--json]',
-    says: "Moves a ring back to the release that ran there before, refused when a migration between them doesn't only expand or the older servers wouldn't accept a desktop a channel offers. Desktop channels are paused, never moved back: installed copies stay, and the fix ships forward. A library's npm dist-tag points back. A Deployment records the rollback.",
+    says: "Moves a ring back to the release that ran there before, refused when a migration between them doesn't only expand or the older servers wouldn't accept a desktop a channel offers. Desktop channels are paused, never moved back: installed copies stay, and the fix ships forward. Servers move their traffic back to the revisions the older release recorded, the worker first (plan mode in this version); data never goes back. A library's npm dist-tag points back. A Deployment records the rollback.",
     exits:
       '0, 1 when a gate refuses or a step fails, or 2 when the command, the config or the record is wrong.',
     since: '0.4.0',

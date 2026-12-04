@@ -1,9 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { tarballOf } from '../commands/plan.ts';
-import type { FilesUnit, NpmUnit, PagesUnit, StoreUnit, Unit } from '../config/types.ts';
+import type { FilesUnit, ImageUnit, NpmUnit, PagesUnit, StoreUnit, Unit } from '../config/types.ts';
 import { type Context, runCommand, withheld } from '../context.ts';
-import { sha256 } from '../json.ts';
+import { isObject, parseJson, sha256 } from '../json.ts';
 import type { Step } from '../plan.ts';
 import { managerOf } from '../pm.ts';
 import { fill, quote, shown } from '../shell.ts';
@@ -21,6 +21,7 @@ export interface Built {
   readonly unit: string;
   readonly kind: string;
   readonly files: string[];
+  readonly images?: { name: string; digest: string }[];
 }
 
 export interface Kept {
@@ -211,6 +212,7 @@ export function unitSteps(
     ];
   }
   if (unit.kind === 'store') return storeSteps(ctx, unit, work, previous);
+  if (unit.kind === 'image') return imageSteps(ctx, unit, work);
   return [];
 }
 
@@ -244,15 +246,33 @@ function storeSteps(ctx: Context, unit: StoreUnit, work: Work, previous: string 
   ];
 }
 
-export const RELEASED_KINDS: readonly string[] = [
-  'npm',
-  'pages',
-  'files',
-  'electron',
-  'tauri',
-  'migrations',
-  'store',
-];
+const IMAGE = /^[a-z0-9][a-z0-9._/:-]*$/;
+
+function imageSteps(ctx: Context, unit: ImageUnit, work: Work): Step[] {
+  const version = work.tag.replace(/^[^\d]*/, '');
+  const command = fill(unit.build, { tag: work.tag, version });
+  return [
+    {
+      piece: 'image',
+      does: `Build and push ${unit.name}'s image, once, at ${work.tag}, and read back its digest`,
+      shell: command,
+      act: () => {
+        const ran = runCommand(ctx, command);
+        if (ran.status !== 0) throw new Error(`${command} failed: ${tailOf(ran)}`);
+        const parsed = parseJson(ran.stdout);
+        const value = parsed.ok && isObject(parsed.value) ? parsed.value : {};
+        const name = typeof value.image === 'string' ? value.image : '';
+        const digest = typeof value.digest === 'string' ? value.digest : '';
+        if (!IMAGE.test(name) || !/^sha256:[0-9a-f]{64}$/.test(digest))
+          throw new Error(
+            `${command} printed no {"image": "<name>", "digest": "sha256:<hex>"} on stdout, so the release can't name what it built.`,
+          );
+        work.built.push({ unit: unit.name, kind: unit.kind, files: [], images: [{ name, digest }] });
+        return `${name}@${digest.slice(0, 19)}…`;
+      },
+    },
+  ];
+}
 
 export const filesIn = (folder: string): string[] =>
   existsSync(folder)

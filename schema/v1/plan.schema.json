@@ -95,6 +95,23 @@
           "type": "string",
           "description": "For hotfix: the branch it pushes the picks to, and opens the pull request from.",
           "x-added-in": "0.3.0"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "commit"],
+          "description": "For promote: the ring's input, the configuration it deploys with, and the commit it is taken at.",
+          "x-added-in": "unreleased",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The input file."
+            },
+            "commit": {
+              "type": "string",
+              "description": "The commit it is taken at."
+            }
+          }
         }
       }
     },
