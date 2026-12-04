@@ -76,7 +76,7 @@
         },
         "source": {
           "enum": ["deployment", "release", "tag", "none"],
-          "description": "Where Marquee read it: a Deployment, the latest GitHub Release, the highest version tag on main, or nowhere."
+          "description": "Where Marquee read it: a Deployment, the newest GitHub Release whose tag is on main, the highest version tag on main, or nowhere."
         },
         "environment": {
           "type": "string",

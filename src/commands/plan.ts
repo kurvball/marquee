@@ -97,7 +97,8 @@ function productionSays(ctx: Context, named: string): string {
   const production = productionOf(ctx);
   if (production.tag === null) return `${named} runs nothing yet.`;
   if (production.source === 'deployment') return `${named} runs ${production.tag}.`;
-  const from = production.source === 'release' ? 'the latest Release' : 'the highest version tag on main';
+  const from =
+    production.source === 'release' ? 'the newest Release on main' : 'the highest version tag on main';
   return `${named} runs ${production.tag} (read from ${from}: no Deployment records it).`;
 }
 

@@ -175,8 +175,39 @@ describe('production per line', () => {
     const ctx = contextFor({ cwd: lib.dir, record: 'file:record.json', env: {} });
     expect(productionOf(ctx)).toMatchObject({ tag: 'lib@1.0.0', source: 'tag' });
     expect(openLines(ctx).map((line) => [line.name, line.ref, line.latest])).toEqual([
-      ['release/1.x', 'refs/heads/release/1.x', 'lib@1.0.0'],
+      ['release/1.x', 'refs/heads/release/1.x', null],
     ]);
+  });
+
+  it('refuses to guess production when the newest Release has no tag in the clone', () => {
+    const lib = library();
+    writeFileSync(
+      join(lib.dir, 'record.json'),
+      JSON.stringify({
+        v: 1,
+        deployments: [],
+        releases: [
+          {
+            tag: 'v3.0.0',
+            draft: false,
+            prerelease: false,
+            createdAt: '2026-12-03T00:00:00Z',
+            publishedAt: '2026-12-03T00:00:00Z',
+            assets: [],
+          },
+          {
+            tag: 'v2.0.0',
+            draft: false,
+            prerelease: false,
+            createdAt: '2026-12-01T00:00:00Z',
+            publishedAt: '2026-12-01T00:00:00Z',
+            assets: [],
+          },
+        ],
+      }),
+    );
+    const ctx = contextFor({ cwd: lib.dir, record: 'file:record.json', env: {} });
+    expect(() => productionOf(ctx)).toThrow('The newest Release, v3.0.0, has no tag in this clone');
   });
 
   it('says a line no ring runs, and an app ring per environment', () => {
@@ -202,7 +233,7 @@ describe('production per line', () => {
       {
         name: 'release/0.4',
         ref: 'refs/heads/release/0.4',
-        latest: 'v0.4.2',
+        latest: null,
         environment: null,
         runsIn: [],
       },

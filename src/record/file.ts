@@ -39,9 +39,12 @@ export class FileRecord implements RecordStore {
     if (!parsed.ok) throw new MarqueeError('record', `${path} isn't JSON: ${parsed.why}`);
     const validate = validatorFor('record');
     if (!validate(parsed.value)) {
+      const problems = problemsOf(validate.errors);
+      const shown = problems.slice(0, 6);
+      const more = problems.length > shown.length ? [`- and ${problems.length - shown.length} more.`] : [];
       throw new MarqueeError(
         'record',
-        [`${path} isn't a Marquee file record:`, ...problemsOf(validate.errors).map((p) => `- ${p}`)].join(
+        [`${path} isn't a Marquee file record:`, ...shown.map((problem) => `- ${problem}`), ...more].join(
           '\n',
         ),
       );

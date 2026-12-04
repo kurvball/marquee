@@ -96,6 +96,8 @@ describe('errors', () => {
   it("prints one command's help", () => {
     expect(cli('.', ['status', '--help']).out).toMatch(/^Usage: marquee status/);
     expect(cli('.', ['help', 'plan']).out).toMatch(/^Usage: marquee plan <ring>/);
+    expect(cli('.', ['bogus', '--help']).code).toBe(2);
+    expect(cli('.', ['help', 'bogus']).code).toBe(2);
   });
 });
 

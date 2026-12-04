@@ -92,6 +92,8 @@ export function helpText(): string {
   return `${lines.join('\n')}\n`;
 }
 
+export const isCommand = (name: string): boolean => COMMANDS.some((command) => command.name === name);
+
 export function commandHelp(name: string): string {
   const command = COMMANDS.find((each) => each.name === name);
   if (!command) return helpText();

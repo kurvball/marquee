@@ -46,7 +46,7 @@ export function statusOf(ctx: Context): Status {
 
 const SOURCES = {
   deployment: (id: string | null) => `from Deployment ${id ?? ''}`.trim(),
-  release: () => 'from the latest Release, since no Deployment records it',
+  release: () => 'from the newest Release on main, since no Deployment records it',
   tag: () => 'from the highest version tag on main, since no Release or Deployment records it',
   none: () => '',
 } as const;
@@ -87,9 +87,12 @@ export function statusText(status: Status): string {
     const runs =
       line.runsIn.length > 0
         ? `runs in ${line.runsIn.join(', ')}`
-        : 'no ring runs it: delete its branch to close it';
+        : line.latest === null
+          ? 'has no release of its own yet'
+          : 'no ring runs it: delete its branch to close it';
     lines.push(`  ${line.name}  ${line.latest ?? '(no release yet)'}  ${runs}`);
   }
+
   return `${lines.join('\n')}\n`;
 }
 

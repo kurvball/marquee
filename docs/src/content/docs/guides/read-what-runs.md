@@ -21,13 +21,19 @@ To name the repository yourself, set `repository: owner/name` in `marquee.yaml`.
 
 ## In a workflow
 
-In GitHub Actions, `GITHUB_REPOSITORY` names the repository, and `gh` uses `GH_TOKEN`:
+In GitHub Actions, `GITHUB_REPOSITORY` names the repository, and `gh` uses `GH_TOKEN`. Check out with every tag, so
+Marquee can tell which line a Release is on:
 
 ```yaml title=".github/workflows/status.yml"
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
 - run: pnpm exec marquee status
   env:
     GH_TOKEN: ${{ github.token }}
 ```
+
+Without the tags, Marquee refuses to guess, and says to fetch them.
 
 ## From a file
 

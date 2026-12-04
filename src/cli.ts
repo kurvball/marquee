@@ -9,7 +9,7 @@ import { exitCodeOf, MarqueeError } from './errors.ts';
 import { printed } from './json.ts';
 import { carryOut, exitOf, jsonOf, textOf } from './plan.ts';
 import type { Runner } from './shell.ts';
-import { commandHelp, helpText } from './usage.ts';
+import { commandHelp, helpText, isCommand } from './usage.ts';
 import { VERSION } from './version.ts';
 
 export interface Io {
@@ -27,10 +27,22 @@ const COMMON_FLAGS = ['json'];
 function dispatch(argv: readonly string[], io: Io): number {
   const [command, ...rest] = argv;
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') {
+    if (rest[0] !== undefined && !isCommand(rest[0])) {
+      throw new MarqueeError(
+        'usage',
+        `marquee doesn't know the command \`${rest[0]}\`. Run marquee help for the list.`,
+      );
+    }
     io.out(rest[0] === undefined ? helpText() : commandHelp(rest[0]));
     return 0;
   }
   if (rest.includes('--help') || rest.includes('-h')) {
+    if (!isCommand(command)) {
+      throw new MarqueeError(
+        'usage',
+        `marquee doesn't know the command \`${command}\`. Run marquee help for the list.`,
+      );
+    }
     io.out(commandHelp(command));
     return 0;
   }

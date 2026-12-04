@@ -1,5 +1,6 @@
 import type { Config, Ring } from './config/types.ts';
 import type { Context } from './context.ts';
+import { MarqueeError } from './errors.ts';
 import type { Deployment } from './record/types.ts';
 import { compareVersions, lineFor, linePattern, versionOfTag, type Version } from './semver.ts';
 
@@ -58,23 +59,30 @@ export function lineOf(ctx: Context, tag: string): string {
   const template = ctx.config.lines.release;
   if (template === null) return main;
   const branches = lineBranches(ctx);
+  const version = versionOfTag(ctx.config.tag, tag);
+  const named = version ? lineFor(template, version) : null;
   if (!ctx.git.exists(tag)) {
     const current = ctx.git.currentBranch();
-    if (current !== null && branches.some((branch) => branch.name === current)) return current;
+    if (current !== null && current === named && branches.some((branch) => branch.name === current))
+      return current;
     return main;
   }
   if (onMain(ctx, tag)) return main;
-  const version = versionOfTag(ctx.config.tag, tag);
-  const named = version ? lineFor(template, version) : null;
   const found = branches.find((branch) => branch.name === named && ctx.git.isAncestor(tag, branch.ref));
   return found?.name ?? main;
 }
 
 function releaseOnMain(ctx: Context): string | null {
   const published = ctx.record.releases().filter((release) => !release.draft && !release.prerelease);
-  const known = published.filter((release) => ctx.git.exists(release.tag));
-  if (known.length > 0) return known.find((release) => onMain(ctx, release.tag))?.tag ?? null;
-  return ctx.record.latestRelease()?.tag ?? null;
+  if (published.length === 0) return null;
+  const tags = new Set(ctx.git.tags());
+  if (!tags.has(published[0]!.tag)) {
+    throw new MarqueeError(
+      'record',
+      `The newest Release, ${published[0]!.tag}, has no tag in this clone, so Marquee can't tell which line it is on. Fetch the tags (\`git fetch --tags\`, or \`fetch-depth: 0\` in actions/checkout) and run it again.`,
+    );
+  }
+  return published.find((release) => tags.has(release.tag) && onMain(ctx, release.tag))?.tag ?? null;
 }
 
 export function productionOf(ctx: Context): Production {
@@ -106,7 +114,8 @@ export function openLines(ctx: Context): Line[] {
   if (template === null) return [];
   return lineBranches(ctx).map(({ name, ref }) => {
     const latest =
-      versionTags(ctx, ref).find((each) => lineFor(template, each.version) === name)?.tag ?? null;
+      versionTags(ctx, ref).find((each) => lineFor(template, each.version) === name && !onMain(ctx, each.tag))
+        ?.tag ?? null;
     const environment = ctx.config.implicitRing
       ? environmentOf(ctx.config, lastRing(ctx.config), name)
       : null;
