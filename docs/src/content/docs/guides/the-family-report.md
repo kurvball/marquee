@@ -8,7 +8,8 @@ Each tool that checks a pull request answers with `--gate`, in the [gate answer]
 `marquee report` composes those answers into one place a reviewer reads, and one check a branch rule requires:
 
 - **one comment** on the pull request, updated in place on every push: the verdict, the previews, a row per gate, and
-  the details of each gate that failed, opened;
+  the details of each gate that failed, opened. A gate that exits with anything but 0 or 1 couldn't answer: its row
+  is marked ⚠️, never as a verdict, with the summary it printed or its error's `says`;
 - **one check run**, `Marquee` by default, that fails when a gate fails, with each annotation placed on its line of
   the diff.
 

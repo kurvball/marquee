@@ -196,8 +196,8 @@ importers:
         specifier: 3.0.3
         version: 3.0.3
       '@kurvball/ashlar':
-        specifier: https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz
-        version: https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz
+        specifier: 1.8.1
+        version: 1.8.1
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.7
@@ -906,9 +906,8 @@ packages:
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
-  '@kurvball/ashlar@https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz':
-    resolution: {integrity: sha512-sVkiXhJsWsJ4C5gseMxzVvyNRGynsO8KCmY3VIMnuSzbSfvwtIomWr+iCdsQZEJz4aSiAtmwvVK5fCu4ynW5aw==, tarball: https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz}
-    version: 1.2.0
+  '@kurvball/ashlar@1.8.1':
+    resolution: {integrity: sha512-JcWCIhxK1IkxJqKewQMGugn8/CCDSHLaJTbiBW1a4ZBvzZqRkgDLxw+FUge+NCH0TwTtpA6iL49l53LRReyfLw==}
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -3667,7 +3666,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@kurvball/ashlar@https://github.com/kurvball/ashlar/releases/download/v1.2.0/kurvball-ashlar-1.2.0.tgz':
+  '@kurvball/ashlar@1.8.1':
     dependencies:
       oxlint: 1.93.0
     transitivePeerDependencies:

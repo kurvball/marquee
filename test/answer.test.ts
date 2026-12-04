@@ -146,6 +146,17 @@ describe('marquee check, composing answers', () => {
       ok: false,
       says: 'It exited with 2: an error, not a verdict.',
     });
+    expect(
+      gate(
+        2,
+        { v: 1, ok: false, error: { code: 'config', says: 'There is no ashlar.config.ts here.' } },
+        ' -- --gate',
+      ),
+    ).toMatchObject({
+      ok: false,
+      says: 'It exited with 2: an error, not a verdict. There is no ashlar.config.ts here.',
+      summary: "Couldn't answer: There is no ashlar.config.ts here.",
+    });
     const malformed = gate(0, { v: 1, ok: true, summary: 'x'.repeat(201) });
     expect(malformed.ok).toBe(true);
     expect(malformed.says).toMatch(/^It passed\. Its gate answer doesn't match the contract: `summary` /);

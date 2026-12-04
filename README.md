@@ -26,7 +26,7 @@ units:
   package: { kind: npm }
   docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: lib.acme.dev }
 gates:
-  ashlar: { at: [pr], run: pnpm exec ashlar check --json }
+  ashlar: { at: [pr], run: 'pnpm exec ashlar check --gate --since {base}' }
 ```
 
 ```console

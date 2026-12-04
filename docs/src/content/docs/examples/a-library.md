@@ -14,7 +14,7 @@ units:
   package: { kind: npm }
   docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: lib.acme.dev }
 gates:
-  ashlar: { at: [pr], run: pnpm exec ashlar check --json }
+  ashlar: { at: [pr], run: 'pnpm exec ashlar check --gate --since {base}' }
 forbid:
   - path: ashlar.baseline.json
     why: The library passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.
