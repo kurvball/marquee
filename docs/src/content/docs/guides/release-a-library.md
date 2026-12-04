@@ -40,8 +40,9 @@ on:
     branches: [main, 'release/*']
 jobs:
   release:
-    permissions: { contents: write, pull-requests: write, actions: write, deployments: write }
-    uses: kurvball/marquee/.github/workflows/marquee-release.yml@<sha> # v0.2.0
+    permissions:
+      { contents: write, pull-requests: write, actions: write, deployments: write, id-token: write }
+    uses: kurvball/marquee/.github/workflows/marquee-release.yml@<sha> # v0.7.0
     with:
       checks: ci.yml gates.yml
     secrets: inherit
@@ -53,11 +54,28 @@ on:
     types: [opened, edited, synchronize, reopened]
 jobs:
   gates:
-    uses: kurvball/marquee/.github/workflows/marquee-checks.yml@<sha> # v0.2.0
+    uses: kurvball/marquee/.github/workflows/marquee-checks.yml@<sha> # v0.7.0
 ```
 
 The repository needs **Allow GitHub Actions to create and approve pull requests** on, for the Version Packages pull
 request.
+
+## Publish to npm with no stored token
+
+The release publishes to npm through npm's
+[trusted publishing](https://docs.npmjs.com/trusted-publishers): the release workflow proves who it is with its own
+GitHub identity, so no npm token is stored anywhere, and npm adds provenance to a package published from a public
+repository.
+
+1. On npmjs.com, open the package's **Settings**, then **Trusted publishing**, and add a GitHub Actions publisher:
+   the repository, and `release.yml` as the workflow. A package that doesn't exist yet needs one first publish by
+   hand.
+2. Give the release job `id-token: write`, as the caller above does.
+3. Set the repository variable `NPM_PUBLISH` to `true`.
+
+The reusable workflow installs an npm recent enough for trusted publishing. Before anything is published, `marquee
+release` refuses a job that has neither trusted publishing nor a token, or an npm older than 11.5.1. To publish with
+a token instead, pass `npm-auth: token` and an `NPM_TOKEN` secret.
 
 ## What a release does
 

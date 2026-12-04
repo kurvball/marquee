@@ -16,6 +16,7 @@ jobs:
       pull-requests: write
       actions: write
       deployments: write
+      id-token: write
     uses: ./.github/workflows/marquee-release.yml
     with:
       marquee: node src/cli.ts
