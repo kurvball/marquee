@@ -296,7 +296,11 @@ custody:
   it('re-deploys a new input after the ring before moved on, and plans a first migration after an empty record', () => {
     const a = app();
     run(a, ['release', '--yes']);
-    deployed(a, 'staging', 'v0.9.0', { migrations: [] });
+    deployed(a, 'staging', 'v0.8.0', { migrations: [] });
+    expect(steps(run(a, ['promote', 'v1.0.0', 'staging']))).not.toContain(
+      "Apply 1 expanding migration to staging's database, before its servers move",
+    );
+    deployed(a, 'staging', 'v0.9.0', { migrations: [], migrationsUnit: true });
     expect(steps(run(a, ['promote', 'v1.0.0', 'staging']))).toContain(
       "Apply 1 expanding migration to staging's database, before its servers move",
     );
@@ -353,5 +357,29 @@ custody:
       gate: 'servers',
       says: `${'a'.repeat(60)}-v1-1-0 isn't a revision name Cloud Run takes: it starts with a letter and holds at most 63 characters.`,
     });
+  });
+
+  it('rolls a bad input back while keeping the release', () => {
+    const a = app();
+    run(a, ['release', '--yes']);
+    const first = a.git('log', '-1', '--format=%H', '--', 'infra/prod.json');
+    const revisions = (suffix: string) => ({
+      'acme-worker': `acme-worker-${suffix}`,
+      'acme-api': `acme-api-${suffix}`,
+    });
+    deployed(a, 'production', 'v1.0.0', {
+      input: { path: 'infra/prod.json', commit: first },
+      revisions: revisions('v1-0-0-a'),
+    });
+    deployed(a, 'production', 'v1.0.0', {
+      input: { path: 'infra/prod.json', commit: 'f'.repeat(40) },
+      revisions: revisions('v1-0-0-b'),
+    });
+    const back = run(a, ['rollback', 'production']);
+    expect(back.refusals).toEqual([]);
+    expect(back.steps[0]!.call).toContain('--to-revisions=acme-worker-v1-0-0-a=100');
+    expect(text(a, ['rollback', 'production'])).toContain(
+      `It keeps v1.0.0, and goes back to the input it ran with before, at ${first.slice(0, 12)}.`,
+    );
   });
 });

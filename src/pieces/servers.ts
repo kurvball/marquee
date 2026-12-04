@@ -160,9 +160,11 @@ export function serverSteps(
       steps.push({
         piece: 'servers',
         does: `Keep ${revision}, which an earlier promotion deployed${candidate ? `, and tag it ${run.candidate}` : ''}`,
-        call: candidate
-          ? `gcloud run services update-traffic ${service} --update-tags=${run.candidate}=${revision} ${where(run)}`
-          : revision,
+        ...(candidate
+          ? {
+              call: `gcloud run services update-traffic ${service} --update-tags=${run.candidate}=${revision} ${where(run)}`,
+            }
+          : { note: `${revision} serves as it is.` }),
         act: planOnly('Cloud Run'),
       });
       continue;

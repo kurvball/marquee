@@ -246,7 +246,8 @@ const recorded = (names: unknown): readonly string[] | null =>
   Array.isArray(names) && names.length > 0 ? (names as string[]) : null;
 
 function appliedBefore(ctx: Context, live: Deployment | null, tag: string): readonly string[] | null {
-  if (live !== null && Array.isArray(live.payload.migrations)) return live.payload.migrations as string[];
+  const ran = live?.payload.migrations;
+  if (Array.isArray(ran) && (ran.length > 0 || live!.payload.migrationsUnit === true)) return ran as string[];
   const mine = versionOfTag(ctx.config.tag, tag)!;
   const before = versionTags(ctx, tag).find((each) => compareVersions(each.version, mine) < 0)?.tag ?? null;
   const manifest = before === null ? null : manifestOfRelease(ctx, before);
@@ -325,7 +326,7 @@ function inputOf(
 function environmentNames(ctx: Context, target: Target, live: Deployment | null, tag: string): string[] {
   if (typeof target.options.environment !== 'string') return [];
   const folder = target.options.environment.replace(/\/+$/, '');
-  const ran = ctx.run('git', ['ls-tree', '--name-only', `${tag}:${folder}`], { cwd: ctx.config.root });
+  const ran = ctx.run('git', ['ls-tree', '--name-only', `${tag}:./${folder}`], { cwd: ctx.config.root });
   if (ran.status !== 0) return [];
   const done = new Set(
     Array.isArray(live?.payload.environment) ? (live.payload.environment as string[]) : [],
@@ -474,6 +475,7 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
     const deployed = new Set(
       ctx.record
         .deployments(environment)
+        .filter((each) => each.state === 'success' || each.state === 'inactive')
         .flatMap((each) => (isObject(each.payload.revisions) ? Object.values(each.payload.revisions) : []))
         .filter((each): each is string => typeof each === 'string'),
     );
@@ -538,7 +540,9 @@ export function promotionPlan(ctx: Context, ringName: string, options: PromoteOp
           manifest: text === null ? null : sha256(text),
           approver: actorOf(ctx),
           channels,
-          ...(ctx.config.units.some((unit) => unit.kind === 'migrations') ? { migrations } : {}),
+          ...(ctx.config.units.some((unit) => unit.kind === 'migrations')
+            ? { migrations, migrationsUnit: true }
+            : {}),
           ...(settings.rollout != null ? { rollout: settings.rollout } : {}),
           ...(Object.keys(revisions).length > 0 ? { revisions } : {}),
           ...(input.input !== null ? { input: { path: input.input.path, commit: input.input.commit } } : {}),

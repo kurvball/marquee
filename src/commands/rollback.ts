@@ -61,7 +61,15 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
       steps: [],
     };
   }
-  says.push(`It goes back to ${previous.ref}, which ran there before.`);
+  const inputOf = (each: Deployment): string | null =>
+    isObject(each.payload.input) && typeof (each.payload.input as { commit?: unknown }).commit === 'string'
+      ? ((each.payload.input as { commit: string }).commit as string)
+      : null;
+  says.push(
+    previous.ref === current.ref
+      ? `It keeps ${current.ref}, and goes back to the input it ran with before, at ${(inputOf(previous) ?? 'none').slice(0, 12)}.`
+      : `It goes back to ${previous.ref}, which ran there before.`,
+  );
   const refusals: Refusal[] = [];
   const approval = approvalRefusals(ctx, ring, acting);
   refusals.push(...approval.refusals);
@@ -97,7 +105,8 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
     says.push(
       `${ring.name}'s database stays as it is: data never goes back, and every migration since ${previous.ref} only expanded.`,
     );
-  if (ring.desktop !== null) {
+  const sameRelease = previous.ref === current.ref;
+  if (ring.desktop !== null && !sameRelease) {
     const desktop = ring.desktop;
     const unit = ctx.config.units.find(
       (each): each is DesktopUnit =>
@@ -139,7 +148,7 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
     }
   }
   const npm = ctx.config.units.find((unit) => unit.kind === 'npm');
-  if (npm && ctx.config.implicitRing) {
+  if (npm && ctx.config.implicitRing && !sameRelease) {
     const version = versionOfTag(ctx.config.tag, previous.ref);
     const distTag = distTagFor(ctx.config, lineOf(ctx, previous.ref));
     const spec = `${packageName(ctx)}@${version ? `${version.major}.${version.minor}.${version.patch}` : previous.ref}`;
@@ -173,6 +182,7 @@ export function rollbackPlan(ctx: Context, ringName: string, acting = false): Pl
           ...previous.payload,
           ...('migrations' in current.payload ? { migrations: current.payload.migrations } : {}),
           ...('environment' in current.payload ? { environment: current.payload.environment } : {}),
+          ...('migrationsUnit' in current.payload ? { migrationsUnit: current.payload.migrationsUnit } : {}),
           release: previous.ref,
           from: current.ref,
           approver: actorOf(ctx),

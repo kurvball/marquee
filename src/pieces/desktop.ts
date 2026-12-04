@@ -64,6 +64,7 @@ export function custodyRefusals(
   if (custody?.adapter === 'secret-manager') {
     return acting && targets.length > 0
       ? [
+          ...refusals,
           {
             gate: 'plan-mode',
             says: `Signing ${unit.name} reads its keys from Secret Manager, which Marquee only plans in this version: run it without --yes to read the plan.`,
