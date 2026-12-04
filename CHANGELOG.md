@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 1.0.2
+
+_Released 2026-12-04._
+
+### Patch Changes
+
+- Marquee's contract scenarios for `status`, `release`, `plan`, `check` and `init` are marked `contract: true`, with Rehearse 1.12.0: a change to what one of those commands prints with `--json` now needs an announcement even when the same pull request edits the scenario, adds a set-aside rule, or removes it.
+
 ## 1.0.1
 
 _Released 2026-12-04._
