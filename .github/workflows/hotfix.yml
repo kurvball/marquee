@@ -2,7 +2,7 @@ name: Hotfix
 
 on:
   pull_request:
-    types: [closed]
+    types: [closed, labeled]
   push:
     branches: ['release/*']
 

@@ -50,6 +50,16 @@ interface ApiStatus {
   state: DeploymentState;
 }
 
+const pullOf = (found: ApiPull): PullRequest => ({
+  number: found.number,
+  title: found.title,
+  state: found.merged_at ? 'merged' : found.state === 'open' ? 'open' : 'closed',
+  base: found.base.ref,
+  head: found.head.ref,
+  mergeCommit: found.merged_at ? found.merge_commit_sha : null,
+  labels: (found.labels ?? []).map((label) => label.name),
+});
+
 const STATES: readonly DeploymentState[] = [
   'pending',
   'queued',
@@ -207,15 +217,22 @@ export class GitHubRecord implements RecordStore {
   pullRequest(number: number): PullRequest | null {
     const found = this.api(`repos/${this.repository}/pulls/${number}`, { missing: 'none' }) as ApiPull | null;
     if (found === null) return null;
-    return {
-      number: found.number,
-      title: found.title,
-      state: found.merged_at ? 'merged' : found.state === 'open' ? 'open' : 'closed',
-      base: found.base.ref,
-      head: found.head.ref,
-      mergeCommit: found.merged_at ? found.merge_commit_sha : null,
-      labels: (found.labels ?? []).map((label) => label.name),
-    };
+    if (!found.merged_at) return pullOf(found);
+    const listed = this.api(`repos/${this.repository}/pulls/${number}/commits?per_page=100`);
+    const commits = Array.isArray(listed)
+      ? listed.map(
+          (each) => String((each as { commit?: { message?: string } }).commit?.message ?? '').split('\n')[0]!,
+        )
+      : [];
+    return { ...pullOf(found), commits };
+  }
+
+  pullRequestFrom(head: string, base: string): PullRequest | null {
+    const owner = this.repository.split('/')[0]!;
+    const query = `head=${encodeURIComponent(`${owner}:${head}`)}&base=${encodeURIComponent(base)}&state=open`;
+    const found = this.api(`repos/${this.repository}/pulls?${query}`);
+    const first = Array.isArray(found) ? (found[0] as ApiPull | undefined) : undefined;
+    return first ? pullOf(first) : null;
   }
 
   openPullRequest(pull: NewPullRequest): number {

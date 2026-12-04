@@ -3,61 +3,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cli, repo, type Repo } from './helpers.ts';
+import { app as laneApp, mergeToMain, pkg, record } from './lane.ts';
 
 const repos: Repo[] = [];
 afterEach(() => repos.splice(0).forEach((each) => each.remove()));
 
-const pkg = (version: string): string => `${JSON.stringify({ name: '@acme/app', version }, null, 2)}\n`;
-
-function app(): { app: Repo; origin: string } {
-  const made = repo({
-    'package.json': pkg('0.4.2'),
-    'marquee.yaml': "lines:\n  release: 'release/{major}.{minor}'\n",
-    'src/a.ts': 'a\n',
-    'src/b.ts': 'b\n',
-  });
-  repos.push(made);
-  made.write('.git/info/exclude', 'record.json\nrecord.json.assets/\n.marquee/\n');
-  made.git('tag', '-a', 'v0.4.2', '-m', 'v0.4.2');
-  const holder = repo();
-  repos.push(holder);
-  const origin = join(holder.dir, 'origin.git');
-  made.git('clone', '-q', '--bare', made.dir, origin);
-  made.git('remote', 'add', 'origin', origin);
-  made.git('fetch', '-q', 'origin');
-  return { app: made, origin };
-}
-
-function mergeToMain(r: Repo, branch: string, files: Record<string, string>, message: string): string {
-  r.git('switch', '-q', '-c', branch);
-  r.commit(message, files);
-  r.git('switch', '-q', 'main');
-  r.git('merge', '-q', '--no-ff', branch, '-m', `Merge pull request from ${branch}`);
-  return r.git('rev-parse', 'HEAD');
-}
-
-function record(r: Repo, extra: object = {}): void {
-  writeFileSync(
-    join(r.dir, 'record.json'),
-    JSON.stringify({
-      v: 1,
-      releases: [],
-      deployments: [
-        {
-          id: '1',
-          environment: 'production',
-          ref: 'v0.4.2',
-          task: 'marquee:promote',
-          payload: {},
-          createdAt: '2026-12-01T00:00:00Z',
-          creator: 'owner',
-          state: 'success',
-        },
-      ],
-      ...extra,
-    }),
-  );
-}
+const app = (): { app: Repo; origin: string } => laneApp(repos);
 
 describe('marquee hotfix', () => {
   it('cuts the line from production, picks the fix with -x, pushes it and opens the pull request', () => {
@@ -126,6 +77,7 @@ describe('marquee hotfix', () => {
       `${fix.slice(0, 7)} doesn't apply cleanly on release/0.4: src/a.ts. Port it by hand:`,
     );
     expect(said.out).toContain(`git cherry-pick -x -m 1 ${fix}`);
+    expect(said.out).toContain('git push origin v0.4.2^{commit}:refs/heads/release/0.4');
   });
 });
 
@@ -182,7 +134,7 @@ describe('the hotfix lane, further', () => {
     const planned = cli(a.dir, ['hotfix', '--forward', '--record', 'file:record.json']);
     expect(planned.out).toContain(`${fix.slice(0, 7)} Fix b on the line`);
     expect(cli(a.dir, ['hotfix', '--forward', '--record', 'file:record.json', '--yes']).code).toBe(0);
-    const head = `marquee/forward/release-0.4-${fix.slice(0, 7)}`;
+    const head = `marquee/forward/release-0.4`;
     expect(
       execFileSync('git', ['log', '-1', '--format=%B', head], { cwd: origin, encoding: 'utf8' }),
     ).toContain(`(cherry picked from commit ${fix})`);

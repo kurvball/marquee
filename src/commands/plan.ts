@@ -72,7 +72,7 @@ function unitSteps(ctx: Context, ring: Ring, tag: string, line: string): Step[] 
   const main = line === ctx.config.lines.main;
   for (const unit of ctx.config.units) {
     if (unit.kind === 'npm') {
-      const distTag = distTagFor(ctx.config, line, versionOfTag(ctx.config.tag, tag)?.major ?? 0);
+      const distTag = distTagFor(ctx.config, line);
       const on = ctx.env.NPM_PUBLISH === 'true';
       steps.push({
         piece: 'npm',

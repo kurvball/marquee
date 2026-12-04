@@ -146,6 +146,11 @@
             "type": ["string", "null"],
             "description": "The commit its merge made, or null."
           },
+          "commits": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "The subjects of its commits, oldest first. When the commits just before its merge commit carry these subjects, it was rebased onto the base branch and the hotfix lane picks each; otherwise Marquee picks the merge commit alone."
+          },
           "labels": {
             "type": "array",
             "items": {

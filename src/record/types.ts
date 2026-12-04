@@ -53,6 +53,7 @@ export interface PullRequest {
   readonly head: string;
   readonly mergeCommit: string | null;
   readonly labels: readonly string[];
+  readonly commits?: readonly string[];
 }
 
 export interface NewPullRequest {
@@ -71,6 +72,7 @@ export interface RecordStore {
   asset(tag: string, name: string): string | null;
   download(tag: string, name: string, folder: string): string | null;
   pullRequest(number: number): PullRequest | null;
+  pullRequestFrom(head: string, base: string): PullRequest | null;
   openPullRequest(pull: NewPullRequest): number;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;

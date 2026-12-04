@@ -42,7 +42,7 @@
         "fix-lands": {
           "enum": ["main", "line"],
           "default": "main",
-          "description": "Where a fix lands first by default: `main`, then a cherry-pick into the line; or the line, then a forward-port to `main`."
+          "description": "Where a fix lands first: `main`, and `marquee hotfix --pr` picks it into the line; or `line`, where `marquee hotfix` refuses to pick from `main` and `marquee hotfix --forward` brings the line's fixes to `main`."
         }
       }
     },

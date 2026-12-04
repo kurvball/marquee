@@ -134,8 +134,8 @@ export const WITHHELD: readonly string[] = [
 export const withheld = (): Record<string, undefined> =>
   Object.fromEntries(WITHHELD.map((name) => [name, undefined]));
 
-export function distTagFor(config: Config, line: string, major: number): string {
-  return line === config.lines.main ? 'latest' : `release-${major}.x`;
+export function distTagFor(config: Config, line: string): string {
+  return line === config.lines.main ? 'latest' : line.replaceAll('/', '-');
 }
 
 export function runCommand(ctx: Context, command: string, env: Readonly<Record<string, string>> = {}): Ran {

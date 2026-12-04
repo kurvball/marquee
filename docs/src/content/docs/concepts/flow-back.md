@@ -20,7 +20,7 @@ commit the release lacks whether its fix is there anyway:
 3. **A commit is there** when the release holds it, holds a commit whose trailer names it, holds the commit its own
    trailer names, or holds one with the same patch. The trailer covers a pick whose conflicts changed its patch.
 4. **By hand:** a commit with a `Marquee-Ported: <sha>` trailer covers that fix; one with
-   `Marquee-Not-Needed: <sha>` declares that this line doesn't need it.
+   `Marquee-Not-Needed: <sha> <why>` declares that this line doesn't need it, and why.
 
 Marquee's own picks use `git cherry-pick -x`, so rules 2 and 3 hold without anyone writing a trailer.
 
@@ -36,7 +36,9 @@ A fix on `release/1.x` may touch code `main` has already rewritten. Say so on `m
 that replaced it:
 
 ```text title="Commit message"
-Drop the 1.x date parser fix: main parses dates with the new reader
+Drop the 1.x date parser fix
 
-Marquee-Not-Needed: 3c4d5e6f7a8b
+Marquee-Not-Needed: 3c4d5e6f7a8b main parses dates with the new reader
 ```
+
+The release's notes list each fix left behind this way under "Not brought over", with its reason.

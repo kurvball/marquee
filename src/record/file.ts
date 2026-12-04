@@ -121,6 +121,14 @@ export class FileRecord implements RecordStore {
     return (this.data.pulls ?? []).find((pull) => pull.number === number) ?? null;
   }
 
+  pullRequestFrom(head: string, base: string): PullRequest | null {
+    return (
+      (this.data.pulls ?? []).find(
+        (pull) => pull.head === head && pull.base === base && pull.state === 'open',
+      ) ?? null
+    );
+  }
+
   openPullRequest(pull: NewPullRequest): number {
     const pulls = this.data.pulls ?? [];
     const number = pulls.reduce((top, each) => Math.max(top, each.number), 0) + 1;

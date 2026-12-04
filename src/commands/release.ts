@@ -6,7 +6,7 @@ import { isObject, parseJson } from '../json.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { changelogSection } from '../pieces/changelog.ts';
 import { changedDependencies, familyOf, lineRefusals } from '../pieces/family.ts';
-import { flowBackRefusals } from '../pieces/flowback.ts';
+import { commitsIn, flowBackRefusals, notNeeded } from '../pieces/flowback.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
@@ -64,9 +64,18 @@ function beforeOf(ctx: Context, previous: string | null): Before {
   };
 }
 
-function notesOf(section: string, dependencies: string[], told: Told | null): string {
+function notBroughtOver(ctx: Context, previous: string | null): string[] {
+  return notNeeded(commitsIn(ctx, [previous ? `${previous}..HEAD` : 'HEAD'])).map((each) => {
+    const ran = ctx.run('git', ['log', '-1', '--format=%s', `${each.sha}^{commit}`], { cwd: ctx.git.root });
+    const subject = ran.status === 0 ? ` "${ran.stdout.trim()}"` : '';
+    return `- ${each.sha.slice(0, 12)}${subject}: ${each.why || 'no reason given'}`;
+  });
+}
+
+function notesOf(section: string, dependencies: string[], skipped: string[], told: Told | null): string {
   const parts = [section];
   if (dependencies.length > 0) parts.push(['### Family dependencies', '', ...dependencies].join('\n'));
+  if (skipped.length > 0) parts.push(['### Not brought over', '', ...skipped].join('\n'));
   const summary = toldSummary(told);
   if (summary.length > 0) parts.push(summary.join('\n'));
   return parts.join('\n\n');
@@ -220,6 +229,7 @@ export function releasePlan(ctx: Context): Plan {
         notes = notesOf(
           section ?? '',
           before.dependencies === null ? [] : changedDependencies(family.dependencies, before.dependencies),
+          notBroughtOver(ctx, previous),
           told,
         );
         writeFileSync(join(work.out, 'notes.md'), `${notes}\n`);
@@ -267,7 +277,7 @@ export function releasePlan(ctx: Context): Plan {
     });
   }
   if (npm !== undefined && npm.kind === 'npm' && ctx.config.implicitRing && !published) {
-    const distTag = distTagFor(ctx.config, line, versionNow(ctx.config).major);
+    const distTag = distTagFor(ctx.config, line);
     const packed = tarballOf(ctx, npm, tag);
     const tarball = join(work.out, packed);
     if (released) {

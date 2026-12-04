@@ -1,10 +1,9 @@
-import type { Context } from '../context.ts';
-import { onRecord } from '../context.ts';
+import { type Context, onRecord } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { missingFixes } from '../pieces/flowback.ts';
-import { type Pick, pickOnto } from '../pieces/picks.ts';
-import { lineBranches, productionOf } from '../rings.ts';
+import { type Pick, type Picked, pickOnto } from '../pieces/picks.ts';
+import { lineBranches, onMain, productionOf } from '../rings.ts';
 import { lineFor, versionOfTag } from '../semver.ts';
 
 export interface HotfixOptions {
@@ -13,6 +12,31 @@ export interface HotfixOptions {
 }
 
 const slug = (line: string): string => line.replaceAll('/', '-');
+
+const parentsOf = (ctx: Context, sha: string): string[] =>
+  ctx.git.out(['log', '-1', '--format=%P', sha]).split(' ').filter(Boolean);
+
+function pick(ctx: Context, sha: string): Pick {
+  return {
+    source: sha,
+    subject: ctx.git.out(['log', '-1', '--format=%s', sha]),
+    merge: parentsOf(ctx, sha).length > 1,
+  };
+}
+
+function rebasedPicks(ctx: Context, merge: string, subjects: readonly string[]): Pick[] | null {
+  if (subjects.length < 2 || parentsOf(ctx, merge).length > 1) return null;
+  const shas = ctx.git.lines([
+    'rev-list',
+    '--reverse',
+    '--first-parent',
+    `--max-count=${subjects.length}`,
+    merge,
+  ]);
+  if (shas.length !== subjects.length) return null;
+  const picks = shas.map((sha) => pick(ctx, sha));
+  return picks.every((each, at) => !each.merge && each.subject === subjects[at]) ? picks : null;
+}
 
 function picksOf(
   ctx: Context,
@@ -41,7 +65,10 @@ function picksOf(
       });
       continue;
     }
-    picks.push({ source: pr.mergeCommit, subject: pr.title, merge: true });
+    const merge = ctx.git.out(['rev-parse', `${pr.mergeCommit}^{commit}`]);
+    const rebased = rebasedPicks(ctx, merge, pr.commits ?? []);
+    if (rebased === null) picks.push({ ...pick(ctx, merge), subject: pr.title });
+    else picks.push(...rebased);
     titles.push(`#${number} ${pr.title}`);
   }
   for (const commit of options.commits) {
@@ -50,12 +77,91 @@ function picksOf(
       continue;
     }
     const sha = ctx.git.out(['rev-parse', `${commit}^{commit}`]);
-    const subject = ctx.git.out(['log', '-1', '--format=%s', sha]);
-    const merge = ctx.git.out(['log', '-1', '--format=%P', sha]).split(' ').length > 1;
-    picks.push({ source: sha, subject, merge });
-    titles.push(`${sha.slice(0, 7)} ${subject}`);
+    if (!onMain(ctx, sha)) {
+      refusals.push({
+        gate: 'hotfix',
+        says: `${sha.slice(0, 12)} isn't on ${ctx.config.lines.main}; a hotfix picks from ${ctx.config.lines.main}.`,
+      });
+      continue;
+    }
+    const each = pick(ctx, sha);
+    picks.push(each);
+    titles.push(`${sha.slice(0, 7)} ${each.subject}`);
   }
   return { picks, titles, refusals };
+}
+
+const trailers = (picks: readonly Pick[]): string =>
+  picks.map((each) => `- ${each.subject}\n  (cherry picked from commit ${each.source})`).join('\n');
+
+function pushAndOpen(
+  ctx: Context,
+  picked: Picked,
+  head: string,
+  base: string,
+  title: string,
+  body: string,
+): Step[] {
+  const remote = ctx.git.remoteBranches().includes(head)
+    ? ctx.git.out(['rev-parse', `refs/remotes/origin/${head}`])
+    : null;
+  const same =
+    remote !== null &&
+    ctx.git.out(['rev-parse', `${remote}^{tree}`]) === ctx.git.out(['rev-parse', `${picked.tip}^{tree}`]);
+  const steps: Step[] = [];
+  if (!same) {
+    const push = [
+      'git',
+      'push',
+      ...(remote === null ? [] : [`--force-with-lease=refs/heads/${head}:${remote}`]),
+      'origin',
+      `${picked.tip}:refs/heads/${head}`,
+    ];
+    steps.push({
+      piece: 'hotfix',
+      does: `Push the picks as ${head}${remote === null ? '' : ', replacing what an earlier run pushed there'}`,
+      run: push,
+      act: () => (ctx.git.out(push.slice(1)), undefined),
+    });
+  }
+  const open = ctx.record.pullRequestFrom(head, base);
+  if (open !== null) {
+    steps.push({
+      piece: 'hotfix',
+      does: `Keep #${open.number}, already open from ${head} into ${base}`,
+      call: `${base} ← ${head}`,
+      act: () => `#${open.number}`,
+    });
+    return steps;
+  }
+  steps.push({
+    piece: 'hotfix',
+    does: `Open the pull request into ${base}`,
+    call: onRecord(
+      ctx,
+      `gh pr create --base ${base} --head ${head} --title "${title}"`,
+      `a pull request from ${head} into ${base}`,
+    ),
+    act: () => `#${ctx.record.openPullRequest({ base, head, title, body })}`,
+  });
+  return steps;
+}
+
+function handPort(
+  first: string[],
+  head: string,
+  from: string,
+  conflict: { source: string; files: readonly string[] },
+  merge: boolean,
+  into: string,
+): string {
+  return [
+    `${conflict.source.slice(0, 7)} doesn't apply cleanly on ${into}: ${conflict.files.join(', ') || 'git names no file'}. Port it by hand:`,
+    ...first,
+    `git fetch origin && git switch -c ${head} ${from}`,
+    `git cherry-pick -x${merge ? ' -m 1' : ''} ${conflict.source}  (resolve, git add, git cherry-pick --continue)`,
+    `git push -u origin ${head}, then open a pull request into ${into}.`,
+  ].join('\n');
 }
 
 export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
@@ -86,11 +192,21 @@ export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
     `Production runs ${production.tag}${production.deployment ? ` (Deployment ${production.deployment})` : ''}, so the line is ${line}.`,
   ];
   const { picks, titles, refusals } = picksOf(ctx, options);
-  says.push(`The fix: ${titles.join('; ')}.`);
+  if (titles.length > 0) says.push(`The fix: ${titles.join('; ')}.`);
+  if (ctx.config.lines.fixLands === 'line') {
+    refusals.push({
+      gate: 'hotfix',
+      says: `This project lands fixes on the line first (lines.fix-lands: line): merge the fix into ${line}, and marquee hotfix --forward brings it to ${ctx.config.lines.main}.`,
+    });
+  }
+  const head = `marquee/hotfix/${slug(line)}-${options.prs.join('-') || picks.map((each) => each.source.slice(0, 7)).join('-')}`;
+  const facts = { line, production: production.tag, release: production.tag, head };
   const steps: Step[] = [];
   let onto = production.tag;
+  let first: string[] = [];
   if (branch === null) {
     const cut = ['git', 'push', 'origin', `${production.tag}^{commit}:refs/heads/${line}`];
+    first = [cut.join(' ')];
     steps.push({
       piece: 'hotfix',
       does: `Cut ${line} from ${production.tag}`,
@@ -116,6 +232,7 @@ export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
         'origin',
         `${production.tag}^{commit}:refs/heads/${line}`,
       ];
+      first = [repoint.join(' ')];
       steps.push({
         piece: 'hotfix',
         does: `Move ${line} to ${production.tag}: it was cut from an older tag, and every fix on it is in ${production.tag}`,
@@ -124,64 +241,33 @@ export function hotfixPlan(ctx: Context, options: HotfixOptions): Plan {
       });
     }
   }
-  const picked = refusals.length === 0 ? pickOnto(ctx, onto, picks) : null;
-  if (picked && picked.conflicts.length > 0) {
-    const head = `marquee/hotfix/${slug(line)}`;
-    for (const conflict of picked.conflicts) {
-      refusals.push({
-        gate: 'hotfix',
-        says: [
-          `${conflict.source.slice(0, 7)} doesn't apply cleanly on ${line}: ${conflict.files.join(', ')}. Port it by hand:`,
-          `git fetch origin && git switch -c ${head} ${branch ? `origin/${line}` : production.tag}`,
-          `git cherry-pick -x${picks.find((each) => each.source === conflict.source)?.merge ? ' -m 1' : ''} ${conflict.source}  (resolve, git add, git cherry-pick --continue)`,
-          `git push -u origin ${head}, then open a pull request into ${line}.`,
-        ].join('\n'),
-      });
-    }
+  if (refusals.length > 0) return { command: 'hotfix', says, facts, refusals, steps: [] };
+  const picked = pickOnto(ctx, onto, picks);
+  for (const conflict of picked.conflicts) {
+    const merge = picks.find((each) => each.source === conflict.source)?.merge ?? false;
+    refusals.push({ gate: 'hotfix', says: handPort(first, head, `origin/${line}`, conflict, merge, line) });
   }
-  const head = `marquee/hotfix/${slug(line)}-${options.prs.join('-') || picks.map((each) => each.source.slice(0, 7)).join('-')}`;
-  if (picked && picked.conflicts.length === 0) {
-    steps.push({
-      piece: 'hotfix',
-      does: `Cherry-pick ${picks.length === 1 ? 'the fix' : `the ${picks.length} fixes, in order,`} onto ${line}, each with -x`,
-      call: `git merge-tree --write-tree, then git commit-tree with "(cherry picked from commit …)": what git cherry-pick -x${picks.some((each) => each.merge) ? ' -m 1' : ''} makes, without a working tree`,
-      note: `${picks.map((each) => `${each.source.slice(0, 7)} ${each.subject}`).join('; ')}: ${picks.length === 1 ? 'it applies' : 'they apply'} cleanly, as ${picked.tip.slice(0, 12)}.`,
-      act: () => picked.tip.slice(0, 12),
-    });
-    const push = ['git', 'push', 'origin', `${picked.tip}:refs/heads/${head}`];
-    steps.push({
-      piece: 'hotfix',
-      does: `Push the picks as ${head}`,
-      run: push,
-      act: () => (ctx.git.out(push.slice(1)), undefined),
-    });
-    const title = `Hotfix: ${titles.join('; ')}, to ${line}`;
-    steps.push({
-      piece: 'hotfix',
-      does: `Open the pull request into ${line}`,
-      call: onRecord(
-        ctx,
-        `gh pr create --base ${line} --head ${head} --title "${title}"`,
-        `a pull request from ${head} into ${line}`,
-      ),
-      act: () => {
-        const number = ctx.record.openPullRequest({
-          base: line,
-          head,
-          title,
-          body: `Cherry-picked from ${ctx.config.lines.main} onto ${line}, cut from ${production.tag}, which production runs.\n\n${titles.map((each) => `- ${each}`).join('\n')}`,
-        });
-        return `#${number}`;
-      },
-    });
+  if (refusals.length > 0) return { command: 'hotfix', says, facts, refusals, steps: [] };
+  if (picked.applied.length === 0) {
+    return {
+      command: 'hotfix',
+      says: [...says, `${line} already holds every fix asked for: there is nothing to pick.`],
+      facts,
+      refusals: [],
+      steps: [],
+    };
   }
-  return {
-    command: 'hotfix',
-    says,
-    facts: { line, production: production.tag, release: production.tag, head },
-    refusals,
-    steps,
-  };
+  steps.push({
+    piece: 'hotfix',
+    does: `Cherry-pick ${picked.applied.length === 1 ? 'the fix' : `the ${picked.applied.length} fixes, in order,`} onto ${line}, each with -x`,
+    call: `git merge-tree --write-tree, then git commit-tree with "(cherry picked from commit …)": what git cherry-pick -x${picked.applied.some((each) => each.merge) ? ' -m 1' : ''} makes, without a working tree`,
+    note: `${picked.applied.map((each) => `${each.source.slice(0, 7)} ${each.subject}`).join('; ')}: ${picked.applied.length === 1 ? 'it applies' : 'they apply'} cleanly, as ${picked.tip.slice(0, 12)}.${picked.already.length > 0 ? ` ${picked.already.length} more ${picked.already.length === 1 ? 'is' : 'are'} already on ${line}.` : ''}`,
+    act: () => picked.tip.slice(0, 12),
+  });
+  const title = `Hotfix: ${titles.join('; ')}, to ${line}`;
+  const body = `Cherry-picked from ${ctx.config.lines.main} onto ${line}, cut from ${production.tag}, which production runs.\n\n${trailers(picked.applied)}`;
+  steps.push(...pushAndOpen(ctx, picked, head, line, title, body));
+  return { command: 'hotfix', says, facts, refusals, steps };
 }
 
 export function forwardPlan(ctx: Context): Plan {
@@ -195,69 +281,53 @@ export function forwardPlan(ctx: Context): Plan {
   const main = ctx.git.mainRef(ctx.config.lines.main);
   if (main === null)
     throw new MarqueeError('record', `There is no ${ctx.config.lines.main} in this clone: fetch it first.`);
-  const says = [
-    `Marquee reads ${ctx.record.where}.`,
-    `${line}'s fixes that ${ctx.config.lines.main} lacks go forward to it.`,
-  ];
+  const into = ctx.config.lines.main;
+  const says = [`Marquee reads ${ctx.record.where}.`, `${line}'s fixes that ${into} lacks go forward to it.`];
   const missing = missingFixes(ctx, main, branch.ref).toReversed();
-  const head = `marquee/forward/${slug(line)}-${(missing[0]?.sha ?? '').slice(0, 7)}`;
+  const head = `marquee/forward/${slug(line)}`;
   const facts = { line, release: line, head };
   if (missing.length === 0) {
     return {
       command: 'hotfix',
-      says: [...says, `${ctx.config.lines.main} already holds every fix on ${line}.`],
+      says: [...says, `${into} already holds every fix on ${line}.`],
       facts,
       refusals: [],
       steps: [],
     };
   }
-  const picks = missing.map((each) => ({
-    source: each.sha,
-    subject: each.subject,
-    merge: ctx.git.out(['log', '-1', '--format=%P', each.sha]).split(' ').length > 1,
-  }));
+  const picks = missing.map((each) => pick(ctx, each.sha));
   const picked = pickOnto(ctx, main, picks);
   const refusals: Refusal[] = picked.conflicts.map((conflict) => ({
     gate: 'hotfix',
-    says: [
-      `${conflict.source.slice(0, 7)} doesn't apply cleanly on ${ctx.config.lines.main}: ${conflict.files.join(', ')}. Port it by hand:`,
-      `git fetch origin && git switch -c marquee/forward/${slug(line)} origin/${ctx.config.lines.main}`,
-      `git cherry-pick -x${picks.find((each) => each.source === conflict.source)?.merge ? ' -m 1' : ''} ${conflict.source}  (resolve, git add, git cherry-pick --continue)`,
-      `git push -u origin marquee/forward/${slug(line)}, then open a pull request into ${ctx.config.lines.main}.`,
-    ].join('\n'),
+    says: handPort(
+      [],
+      head,
+      `origin/${into}`,
+      conflict,
+      picks.find((each) => each.source === conflict.source)?.merge ?? false,
+      into,
+    ),
   }));
+  if (refusals.length > 0 || picked.applied.length === 0) {
+    return {
+      command: 'hotfix',
+      says: refusals.length > 0 ? says : [...says, `${into} already holds every fix on ${line}.`],
+      facts,
+      refusals,
+      steps: [],
+    };
+  }
   const steps: Step[] = [
     {
       piece: 'hotfix',
-      does: `Cherry-pick ${picks.length === 1 ? 'the fix' : `the ${picks.length} fixes, in order,`} onto ${ctx.config.lines.main}, each with -x`,
+      does: `Cherry-pick ${picked.applied.length === 1 ? 'the fix' : `the ${picked.applied.length} fixes, in order,`} onto ${into}, each with -x`,
       call: 'git merge-tree --write-tree, then git commit-tree with "(cherry picked from commit …)", as git cherry-pick -x does',
-      note: picks.map((each) => `${each.source.slice(0, 7)} ${each.subject}`).join('; '),
+      note: picked.applied.map((each) => `${each.source.slice(0, 7)} ${each.subject}`).join('; '),
       act: () => picked.tip.slice(0, 12),
     },
   ];
-  const push = ['git', 'push', 'origin', `${picked.tip}:refs/heads/${head}`];
-  steps.push({
-    piece: 'hotfix',
-    does: `Push the picks as ${head}`,
-    run: push,
-    act: () => (ctx.git.out(push.slice(1)), undefined),
-  });
-  const title = `Forward-port ${line} to ${ctx.config.lines.main}`;
-  steps.push({
-    piece: 'hotfix',
-    does: `Open the pull request into ${ctx.config.lines.main}`,
-    call: onRecord(
-      ctx,
-      `gh pr create --base ${ctx.config.lines.main} --head ${head} --title "${title}"`,
-      `a pull request from ${head} into ${ctx.config.lines.main}`,
-    ),
-    act: () =>
-      `#${ctx.record.openPullRequest({
-        base: ctx.config.lines.main,
-        head,
-        title,
-        body: `${line} holds fixes ${ctx.config.lines.main} lacks; this brings them forward, each with its -x trailer.\n\n${picks.map((each) => `- ${each.source.slice(0, 7)} ${each.subject}`).join('\n')}`,
-      })}`,
-  });
+  const title = `Forward-port ${line} to ${into}`;
+  const body = `${line} holds fixes ${into} lacks; this brings them forward, each with its -x trailer.\n\n${trailers(picked.applied)}`;
+  steps.push(...pushAndOpen(ctx, picked, head, into, title, body));
   return { command: 'hotfix', says, facts, refusals, steps };
 }
