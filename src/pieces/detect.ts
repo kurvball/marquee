@@ -40,9 +40,54 @@ const SHELL = /[\\<>;|$`]/;
 const HELD = '\u{FFFC}';
 const REHEARSE_GATE = '1.7.0';
 
-const TOOLS = [
-  { name: 'ashlar', package: '@kurvball/ashlar', check: /\bashlar\s+check\b/, gate: '1.8.0' },
-] as const;
+interface Answering {
+  readonly from: string;
+  readonly args: string;
+  readonly before: string;
+}
+
+interface Tool {
+  readonly gate: string;
+  readonly bin: string;
+  readonly package: string;
+  readonly check: RegExp;
+  readonly answers: readonly Answering[];
+}
+
+const TOOLS: readonly Tool[] = [
+  {
+    gate: 'ashlar',
+    bin: 'ashlar',
+    package: '@kurvball/ashlar',
+    check: /\bashlar\s+check\b/,
+    answers: [
+      {
+        from: '1.8.0',
+        args: 'check --gate --since {base}',
+        before: 'ashlar 1.8.0 and later print the gate answer with --gate.',
+      },
+    ],
+  },
+  {
+    gate: 'cast',
+    bin: 'rolecast',
+    package: '@kurvball/cast',
+    check: /\brolecast\s+check\b/,
+    answers: [
+      {
+        from: '1.5.0',
+        args: 'check --gate --since {base} --announce-from changesets',
+        before:
+          'rolecast 1.5.0 and later also refuse a role change no changeset announces, with --announce-from changesets.',
+      },
+      {
+        from: '1.3.0',
+        args: 'check --gate --since {base}',
+        before: 'rolecast 1.3.0 and later print the gate answer with --gate.',
+      },
+    ],
+  },
+];
 
 const NO_BASELINE = [
   {
@@ -258,7 +303,7 @@ function toolGates(seen: Seen): Record<string, Record<string, unknown>> {
   const gates: Record<string, Record<string, unknown>> = {};
   const bins = Object.keys(asRecord(seen.pkg?.bin));
   for (const tool of TOOLS) {
-    const self = bins.includes(tool.name);
+    const self = bins.includes(tool.bin);
     const direct = seen.commands.find((command) => tool.check.test(command.run));
     const own = self
       ? seen.commands
@@ -269,17 +314,17 @@ function toolGates(seen: Seen): Record<string, Record<string, unknown>> {
     if (from === undefined) continue;
     const ownFile = own?.match?.[1];
     const runner =
-      ownFile === undefined ? execArgs(seen.repo.manager, tool.name, []).join(' ') : `node ${ownFile}`;
+      ownFile === undefined ? execArgs(seen.repo.manager, tool.bin, []).join(' ') : `node ${ownFile}`;
     const version = self ? String(seen.pkg?.version ?? '') : dependencyVersion(seen.pkg, tool.package);
-    const args = atLeast(version, tool.gate) ? 'check --gate --since {base}' : 'check --json';
-    gates[tool.name] = { at: ['pr'], run: `${runner} ${args}` };
+    const at = tool.answers.findIndex((each) => atLeast(version, each.from));
+    const chosen = at === -1 ? tool.answers.length : at;
+    const args = tool.answers[chosen]?.args ?? 'check --json';
+    gates[tool.gate] = { at: ['pr'], run: `${runner} ${args}` };
     seen.found.push({
-      what: `\`${tool.name} check\``,
+      what: `\`${tool.bin} check\``,
       from: from.from,
-      becomes: `gates.${tool.name}`,
-      ...(args === 'check --json'
-        ? { note: `${tool.name} ${tool.gate} and later print the gate answer with --gate.` }
-        : {}),
+      becomes: `gates.${tool.gate}`,
+      ...(chosen > 0 ? { note: tool.answers[chosen - 1]!.before } : {}),
     });
   }
   rehearseGate(seen, gates);
