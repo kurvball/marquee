@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from './args.ts';
 import { check, checkJson, checkOk, checkText, reservedOf } from './commands/check.ts';
 import { docsPlan } from './commands/docs.ts';
+import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
 import { promotionPlan } from './commands/plan.ts';
 import { releasePlan } from './commands/release.ts';
 import { versionPlan } from './commands/version.ts';
@@ -35,11 +36,13 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   plan: ['release'],
   check: ['at', 'base', 'only'],
   docs: ['out'],
+  hotfix: ['pr', 'commit'],
 };
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   version: ['yes'],
   release: ['yes'],
   docs: ['yes'],
+  hotfix: ['yes', 'forward'],
 };
 const MOMENTS: readonly string[] = ['pr', 'release', 'hotfix', 'ring'];
 
@@ -144,6 +147,17 @@ function dispatch(argv: readonly string[], io: Io): number {
   if (command === 'version') return carry(versionPlan(ctx()), true);
   if (command === 'release') return carry(releasePlan(ctx()), true);
   if (command === 'docs') return carry(docsPlan(ctx(), args.values.get('out') ?? '_site'), true);
+  if (command === 'hotfix') {
+    const list = (name: string): string[] => (args.values.get(name) ?? '').split(',').filter(Boolean);
+    if (args.flags.has('forward')) return carry(forwardPlan(ctx()), true);
+    const prs = list('pr').map((each) => {
+      const number = Number(each.replace(/^#/, ''));
+      if (!Number.isInteger(number) || number < 1)
+        throw new MarqueeError('usage', `--pr takes pull request numbers, not ${each}.`);
+      return number;
+    });
+    return carry(hotfixPlan(ctx(), { prs, commits: list('commit') }), true);
+  }
   throw new MarqueeError(
     'usage',
     `marquee doesn't know the command \`${command}\`. Run marquee help for the list.`,

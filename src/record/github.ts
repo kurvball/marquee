@@ -9,7 +9,9 @@ import type {
   Deployment,
   DeploymentState,
   NewDeployment,
+  NewPullRequest,
   NewRelease,
+  PullRequest,
   RecordStore,
   Release,
 } from './types.ts';
@@ -31,6 +33,17 @@ interface ApiDeployment {
   payload: unknown;
   created_at: string;
   creator: { login: string } | null;
+}
+
+interface ApiPull {
+  number: number;
+  title: string;
+  state: string;
+  merged_at: string | null;
+  merge_commit_sha: string | null;
+  base: { ref: string };
+  head: { ref: string };
+  labels?: { name: string }[];
 }
 
 interface ApiStatus {
@@ -189,6 +202,29 @@ export class GitHubRecord implements RecordStore {
       '--clobber',
     ]);
     return ran.status === 0 ? join(folder, name) : null;
+  }
+
+  pullRequest(number: number): PullRequest | null {
+    const found = this.api(`repos/${this.repository}/pulls/${number}`, { missing: 'none' }) as ApiPull | null;
+    if (found === null) return null;
+    return {
+      number: found.number,
+      title: found.title,
+      state: found.merged_at ? 'merged' : found.state === 'open' ? 'open' : 'closed',
+      base: found.base.ref,
+      head: found.head.ref,
+      mergeCommit: found.merged_at ? found.merge_commit_sha : null,
+      labels: (found.labels ?? []).map((label) => label.name),
+    };
+  }
+
+  openPullRequest(pull: NewPullRequest): number {
+    const made = this.api(`repos/${this.repository}/pulls`, { method: 'POST', body: pull }) as {
+      number?: number;
+    } | null;
+    if (!made || typeof made.number !== 'number')
+      throw new MarqueeError('failed', `GitHub opened no pull request from ${pull.head}.`);
+    return made.number;
   }
 
   private stateOf(id: number): DeploymentState {

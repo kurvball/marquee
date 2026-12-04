@@ -6,6 +6,7 @@ import { isObject, parseJson } from '../json.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import { changelogSection } from '../pieces/changelog.ts';
 import { changedDependencies, familyOf, lineRefusals } from '../pieces/family.ts';
+import { flowBackRefusals } from '../pieces/flowback.ts';
 import { gatesAt, runGate } from '../pieces/gates.ts';
 import { type Dependency, manifestSha, writeManifest } from '../pieces/manifest.ts';
 import { runTold, type Told, toldSummary } from '../pieces/told.ts';
@@ -145,6 +146,7 @@ export function releasePlan(ctx: Context): Plan {
   const before = beforeOf(ctx, previous);
   const family = familyOf(ctx);
   refusals.push(...family.refusals);
+  if (!released) refusals.push(...flowBackRefusals(ctx, 'HEAD', line));
   if (!main) refusals.push(...lineRefusals(family.dependencies, before.dependencies ?? [], line));
   if (state === 'here' && released && recorded && published) {
     return {

@@ -136,6 +136,36 @@ export const COMMANDS: readonly CommandSpec[] = [
     example: 'marquee docs --out _site --yes',
   },
   {
+    name: 'hotfix',
+    synopsis: 'marquee hotfix (--pr <n>[,<n>…] | --commit <sha>[,<sha>…] | --forward) [--yes] [--json]',
+    says: 'Ships a fix without the work waiting on main. With --pr or --commit, it cuts the release line from the tag production runs (or moves a line cut from an older tag, when nothing on it would be lost), cherry-picks the fixes onto it in order with -x, checks each with git merge-tree first, pushes them as a branch and opens the pull request into the line. A pick that conflicts is refused, with the commands to port it by hand. With --forward, on a line, it brings every fix main lacks forward to main the same way.',
+    exits:
+      '0, 1 when a pick conflicts or a step fails, or 2 when the command, the config or the record is wrong.',
+    since: 'unreleased',
+    options: [
+      {
+        flag: '--pr',
+        value: '<n>[,<n>…]',
+        says: 'The merged pull requests into main whose fixes ship.',
+        since: 'unreleased',
+      },
+      {
+        flag: '--commit',
+        value: '<sha>[,<sha>…]',
+        says: 'Commits to pick instead, merge commits included.',
+        since: 'unreleased',
+      },
+      {
+        flag: '--forward',
+        says: "On a line: open the pull request that brings the line's fixes forward to main.",
+        since: 'unreleased',
+      },
+      { flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' },
+      ...COMMON_OPTIONS,
+    ],
+    example: 'marquee hotfix --pr 212',
+  },
+  {
     name: 'help',
     synopsis: 'marquee help',
     says: 'Prints the commands and their options.',

@@ -45,6 +45,23 @@ export interface NewRelease {
   readonly draft: boolean;
 }
 
+export interface PullRequest {
+  readonly number: number;
+  readonly title: string;
+  readonly state: 'open' | 'closed' | 'merged';
+  readonly base: string;
+  readonly head: string;
+  readonly mergeCommit: string | null;
+  readonly labels: readonly string[];
+}
+
+export interface NewPullRequest {
+  readonly base: string;
+  readonly head: string;
+  readonly title: string;
+  readonly body: string;
+}
+
 export interface RecordStore {
   readonly where: string;
   releases(): readonly Release[];
@@ -53,6 +70,8 @@ export interface RecordStore {
   createRelease(release: NewRelease): Release;
   asset(tag: string, name: string): string | null;
   download(tag: string, name: string, folder: string): string | null;
+  pullRequest(number: number): PullRequest | null;
+  openPullRequest(pull: NewPullRequest): number;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;
   setDeploymentState(id: string, state: DeploymentState, description: string): void;

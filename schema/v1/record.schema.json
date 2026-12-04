@@ -111,6 +111,50 @@
           }
         }
       }
+    },
+    "pulls": {
+      "type": "array",
+      "description": "Pull requests, for the hotfix lane: the ones it picks from, and the ones it opens.",
+      "x-added-in": "unreleased",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "title", "state", "base", "head", "mergeCommit", "labels"],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its number."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "state": {
+            "enum": ["open", "closed", "merged"],
+            "description": "Whether it is open, closed, or merged."
+          },
+          "base": {
+            "type": "string",
+            "description": "The branch it goes into."
+          },
+          "head": {
+            "type": "string",
+            "description": "The branch it comes from."
+          },
+          "mergeCommit": {
+            "type": ["string", "null"],
+            "description": "The commit its merge made, or null."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its labels."
+          }
+        }
+      }
     }
   }
 }

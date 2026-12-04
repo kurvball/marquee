@@ -1,0 +1,23 @@
+name: Hotfix
+
+on:
+  pull_request:
+    types: [closed]
+  push:
+    branches: ['release/*']
+
+concurrency:
+  group: hotfix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  hotfix:
+    name: Hotfix
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: ./.github/workflows/marquee-hotfix.yml
+    with:
+      marquee: node src/cli.ts
+      checks: ci.yml gates.yml

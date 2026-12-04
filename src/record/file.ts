@@ -7,7 +7,9 @@ import type {
   Deployment,
   DeploymentState,
   NewDeployment,
+  NewPullRequest,
   NewRelease,
+  PullRequest,
   RecordStore,
   Release,
 } from './types.ts';
@@ -17,6 +19,7 @@ interface Stored {
   repository?: string;
   releases: Release[];
   deployments: Deployment[];
+  pulls?: PullRequest[];
 }
 
 export const EMPTY_RECORD = '{ "v": 1, "releases": [], "deployments": [] }';
@@ -112,6 +115,29 @@ export class FileRecord implements RecordStore {
     mkdirSync(folder, { recursive: true });
     copyFileSync(file, join(folder, name));
     return join(folder, name);
+  }
+
+  pullRequest(number: number): PullRequest | null {
+    return (this.data.pulls ?? []).find((pull) => pull.number === number) ?? null;
+  }
+
+  openPullRequest(pull: NewPullRequest): number {
+    const pulls = this.data.pulls ?? [];
+    const number = pulls.reduce((top, each) => Math.max(top, each.number), 0) + 1;
+    this.data.pulls = [
+      ...pulls,
+      {
+        number,
+        title: pull.title,
+        state: 'open',
+        base: pull.base,
+        head: pull.head,
+        mergeCommit: null,
+        labels: [],
+      },
+    ];
+    this.save();
+    return number;
   }
 
   notes(tag: string): string | null {

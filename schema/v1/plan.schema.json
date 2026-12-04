@@ -14,7 +14,7 @@
     },
     "command": {
       "type": "string",
-      "description": "The command that planned: `plan`, `version`, `release` or `docs`."
+      "description": "The command that planned: `plan`, `version`, `release`, `docs` or `hotfix`."
     },
     "ok": {
       "type": "boolean",
@@ -90,6 +90,11 @@
           },
           "description": "For docs: each path of the site and the release that serves it.",
           "x-added-in": "0.2.0"
+        },
+        "head": {
+          "type": "string",
+          "description": "For hotfix: the branch it pushes the picks to, and opens the pull request from.",
+          "x-added-in": "unreleased"
         }
       }
     },

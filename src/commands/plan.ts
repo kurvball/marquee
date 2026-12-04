@@ -2,6 +2,7 @@ import type { NpmUnit, Ring } from '../config/types.ts';
 import { type Context, distTagFor, onRecord, packageName, versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
+import { flowBackRefusals } from '../pieces/flowback.ts';
 import { GitHubRecord } from '../record/github.ts';
 import { environmentOf, firstHotfixRing, lastRing, lineOf, liveIn, productionOf } from '../rings.ts';
 import { formatVersion, tagFor, versionOfTag } from '../semver.ts';
@@ -131,6 +132,7 @@ export function promotionPlan(ctx: Context, ringName: string, release?: string):
   if (!ctx.git.exists(tag))
     refusals.push({ gate: 'release', says: `${tag} isn't tagged yet: a release makes it first.` });
   refusals.push(...orderRefusals(ctx, ring, tag, line));
+  if (ctx.git.exists(tag)) refusals.push(...flowBackRefusals(ctx, tag, line));
   const approval = approvalRefusals(ctx, ring);
   refusals.push(...approval.refusals);
   if (approval.says) says.push(approval.says);
