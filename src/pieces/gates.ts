@@ -76,7 +76,7 @@ export function answerOf(value: unknown): Answer | null {
 }
 
 export function answerProblem(value: unknown): string | null {
-  if (!isObject(value) || !('v' in value)) return null;
+  if (!isObject(value) || !('v' in value) || !('summary' in value)) return null;
   const validate = validatorFor('check#/$defs/answer');
   return validate(value) ? null : (problemsOf(validate.errors)[0] ?? 'it is malformed.');
 }

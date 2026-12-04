@@ -68,8 +68,9 @@ information; an answer with `error` annotations says `"ok": false`.
   gates may shorten them, and may place only the first 50 annotations on lines.
 - **Forward:** a reader ignores fields it doesn't know, in the answer and in its annotations and links, and treats a
   link `kind` it doesn't know as none. Version 1 only ever adds optional fields; anything else is a new `v`.
-- **Checked:** an answer that says `"v": 1` but breaks the contract still counts by its exit code, and Marquee says
-  what is wrong with it.
+- **Checked:** an answer that says `"v": 1` and gives a `summary` but breaks the contract still counts by its exit
+  code, and Marquee says what is wrong with it. Other JSON, such as a tool's own `--json`, counts by its exit code
+  and its `ok`, with nothing said about the contract.
 
 Each gate in `marquee check --json` is that same answer, without its `v`, with Marquee's own fields added: `gate`, its
 name; `says`, Marquee's reading; `command` and `exit`; and `json`, what the command printed. The built-in gates answer

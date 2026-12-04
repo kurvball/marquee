@@ -1,0 +1,312 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { validatorFor } from '../src/config/schema.ts';
+import { cli, repo, type Repo } from './helpers.ts';
+
+const repos: Repo[] = [];
+const folders: string[] = [];
+afterEach(() => {
+  repos.splice(0).forEach((each) => each.remove());
+  folders.splice(0).forEach((each) => rmSync(each, { recursive: true, force: true }));
+});
+
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+
+const pkg = (fields: Record<string, unknown>): string => `${JSON.stringify(fields, null, 2)}\n`;
+
+const CI = `name: CI
+on:
+  push:
+    branches: [main, 'release/*']
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: node scripts/private-names.ts
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec changeset status --since=origin/\${{ github.base_ref }}
+      - run: node scripts/upgrade-guide.ts origin/\${{ github.base_ref }}
+      - run: pnpm lint
+      - name: The JSON contracts
+        run: pnpm exec rehearse compare --base origin/\${{ github.base_ref || 'main' }} --announce-from changesets 'contracts/**'
+`;
+
+const RELEASE = `name: Release
+on:
+  push:
+    branches: [main, 'release/*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pnpm install --frozen-lockfile
+      - uses: changesets/action@v1
+        with:
+          version-script: pnpm release:version
+          publish-script: pnpm release:publish
+`;
+
+const DOCS = `name: Docs
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./docs/dist/
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/deploy-pages@v4
+`;
+
+const LIBRARY = {
+  'package.json': pkg({
+    name: '@acme/lib',
+    version: '1.4.0',
+    homepage: 'https://lib.acme.dev/',
+    scripts: {
+      lint: 'node scripts/private-names.ts && node scripts/no-baseline.ts && ashlar check',
+      'release:version':
+        'changeset version && node scripts/changelog.ts && prettier --write CHANGELOG.md package.json docs/since.json',
+      'release:publish': 'node scripts/release.ts',
+    },
+    devDependencies: {
+      '@kurvball/ashlar':
+        'https://github.com/kurvball/ashlar/releases/download/v1.9.0/kurvball-ashlar-1.9.0.tgz',
+      '@acme/ui': 'https://github.com/acme/ui/releases/download/v2.0.0/acme-ui-2.0.0.tgz',
+      prettier: '3.6.2',
+    },
+  }),
+  'pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+  '.changeset/config.json': '{}\n',
+  '.github/workflows/ci.yml': CI,
+  '.github/workflows/release.yml': RELEASE,
+  '.github/workflows/docs.yml': DOCS,
+  'scripts/private-names.ts': `const RESERVED = ['${HASH_A}', '${HASH_B}', '${HASH_A}'];\nexport const names = RESERVED;\n`,
+  'scripts/upgrade-guide.ts': "export const UPGRADE = 'docs/src/content/docs/upgrade/';\n",
+  'scripts/no-baseline.ts': "export const FILE = 'ashlar.baseline.json';\n",
+  'docs/since.json': '{ "init": "unreleased" }\n',
+  'docs/src/content/docs/index.mdx': '# Lib\n',
+  'docs/src/content/docs/reference/cli.mdx': '<Since v="1.2.0" /> The cli.\n',
+  'docs/src/components/README.md': 'Write <Since v="unreleased" /> on a new page.\n',
+  'test/fixtures/old/page.md': '<Since v="0.1.0" />\n',
+};
+
+interface Init {
+  readonly code: number;
+  readonly json: {
+    ok: boolean;
+    outcome: string;
+    facts: { config: string; found: { what: string; from: string; becomes: string | null; note?: string }[] };
+    refusals: { gate: string; says: string }[];
+  };
+  readonly config: Record<string, unknown>;
+}
+
+function init(dir: string, ...args: string[]): Init {
+  const said = cli(dir, ['init', '--json', ...args]);
+  const json = JSON.parse(said.out) as Init['json'];
+  return { code: said.code, json, config: parse(json.facts.config) as Record<string, unknown> };
+}
+
+describe('marquee init', () => {
+  it('turns a library that copies the release scripts into the marquee.yaml written by hand', () => {
+    const lib = repo(LIBRARY);
+    repos.push(lib);
+    const { code, json, config } = init(lib.dir);
+    expect(code).toBe(0);
+    expect(json.outcome).toBe('planned');
+    expect(validatorFor('plan')(json)).toBe(true);
+    expect(config).toEqual({
+      lines: { release: 'release/{major}.x' },
+      units: {
+        package: { kind: 'npm' },
+        docs: { kind: 'pages', build: 'pnpm docs:build', out: 'docs/dist', domain: 'lib.acme.dev' },
+      },
+      gates: {
+        ashlar: { at: ['pr'], run: 'pnpm exec ashlar check --gate --since {base}' },
+        rehearse: {
+          at: ['pr'],
+          run: "pnpm exec rehearse compare --base {base} --announce-from changesets 'contracts/**' --json",
+        },
+      },
+      names: { reserved: [HASH_A, HASH_B] },
+      forbid: [
+        {
+          path: 'ashlar.baseline.json',
+          why: 'This repository passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.',
+        },
+        {
+          path: 'ashlar.config.ts',
+          matches: 'baseline',
+          why: 'This repository passes every Ashlar rule with no baseline, so its Ashlar config names none.',
+        },
+      ],
+      family: [
+        { package: '@kurvball/ashlar', repository: 'kurvball/ashlar' },
+        { package: '@acme/ui', repository: 'acme/ui' },
+      ],
+      changelog: { format: 'prettier --write CHANGELOG.md package.json docs/since.json' },
+      docs: {
+        upgrade: 'docs/src/content/docs/upgrade/v{major}.mdx',
+        since: ['docs/since.json', 'docs/src/content/docs'],
+      },
+    });
+    expect(json.facts.config).toContain('  package: { kind: npm }\n');
+    expect(json.facts.config).toContain(
+      '  ashlar: { at: [pr], run: "pnpm exec ashlar check --gate --since {base}" }\n',
+    );
+    expect(json.facts.config).toContain('  since: [docs/since.json, docs/src/content/docs]\n');
+    const becomes = json.facts.found.map((each) => each.becomes);
+    expect(becomes).toContain('the changeset gate, built in');
+    expect(json.facts.found.find((each) => each.what.includes('changelog.ts'))).toMatchObject({
+      from: '.github/workflows/release.yml, its version-script',
+      becomes: null,
+    });
+    expect(existsSync(join(lib.dir, 'marquee.yaml'))).toBe(false);
+  });
+
+  it('writes the file with --yes, reads it back as a valid config, and refuses to write over it', () => {
+    const lib = repo(LIBRARY);
+    repos.push(lib);
+    const wrote = cli(lib.dir, ['init', '--yes']);
+    expect(wrote.code).toBe(0);
+    expect(wrote.out).toContain('Wrote marquee.yaml.');
+    const text = readFileSync(join(lib.dir, 'marquee.yaml'), 'utf8');
+    expect(text.split('\n')[0]).toBe(
+      '# yaml-language-server: $schema=https://marquee.kurvball.ca/schema/v1/config.schema.json',
+    );
+    expect(cli(lib.dir, ['names']).code).toBe(0);
+    const again = cli(lib.dir, ['init', '--yes']);
+    expect(again.code).toBe(1);
+    expect(again.out).toContain('init: marquee.yaml is already here.');
+    expect(readFileSync(join(lib.dir, 'marquee.yaml'), 'utf8')).toBe(text);
+  });
+
+  it('writes elsewhere with --config, from a folder inside the repository', () => {
+    const lib = repo(LIBRARY);
+    repos.push(lib);
+    const said = cli(join(lib.dir, 'docs'), ['init', '--config', 'draft.yaml', '--yes']);
+    expect(said.code).toBe(0);
+    expect(said.out).toContain('Write draft.yaml');
+    expect(existsSync(join(lib.dir, 'docs', 'draft.yaml'))).toBe(true);
+    expect(existsSync(join(lib.dir, 'marquee.yaml'))).toBe(false);
+  });
+
+  it("runs the tool from its own entry point in the tool's repository, and with --json before the gate answer", () => {
+    const own = repo({
+      'package.json': pkg({
+        name: '@kurvball/ashlar',
+        version: '1.8.1',
+        bin: { ashlar: './dist/cli.js' },
+        scripts: { lint: 'prettier --check . && node src/cli.ts check && node src/cli.ts onboard --check' },
+      }),
+      'pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
+    });
+    const older = repo({
+      'package.json': pkg({
+        name: '@acme/app',
+        version: '0.1.0',
+        private: true,
+        scripts: { check: 'ashlar check' },
+        devDependencies: { '@kurvball/ashlar': '^1.7.2' },
+      }),
+    });
+    repos.push(own, older);
+    expect(init(own.dir).config.gates).toEqual({
+      ashlar: { at: ['pr'], run: 'node src/cli.ts check --gate --since {base}' },
+    });
+    const { json, config } = init(older.dir);
+    expect(config.gates).toEqual({ ashlar: { at: ['pr'], run: 'npx --no-install ashlar check --json' } });
+    expect(config.units).toBeUndefined();
+    expect(json.facts.found.find((each) => each.becomes === 'gates.ashlar')?.note).toBe(
+      'ashlar 1.8.0 and later print the gate answer with --gate.',
+    );
+  });
+
+  it('names what it leaves for you: desktop builds, images, Cloud Run, and a gate that reads other expressions', () => {
+    const app = repo({
+      'package.json': pkg({ name: '@acme/app', version: '3.0.0', private: true }),
+      'packages/ui/package.json': pkg({ name: '@acme/ui', version: '3.0.0' }),
+      'packages/site/package.json': pkg({ name: '@acme/site', version: '3.0.0', private: true }),
+      '.github/workflows/desktop.yml': `on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - run: npx electron-builder --mac --publish never
+`,
+      '.github/workflows/servers.yml': `on:
+  push:
+    branches: [trunk]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+      - run: gcloud run deploy api --image "$IMAGE"
+      - run: pnpm exec rehearse compare --base \${{ github.event.before }} --world \${{ vars.WORLD }}
+`,
+    });
+    repos.push(app);
+    const { json, config } = init(app.dir);
+    expect(config).toEqual({});
+    const left = json.facts.found
+      .filter((each) => each.becomes === null)
+      .map((each) => [each.what, each.from]);
+    expect(left).toEqual([
+      ['The npm package @acme/ui in packages/ui', 'packages/ui/package.json'],
+      ['`rehearse compare`', '.github/workflows/servers.yml'],
+      ['electron-builder', '.github/workflows/desktop.yml'],
+      ['A container image', '.github/workflows/servers.yml'],
+      ['A Cloud Run deploy', '.github/workflows/servers.yml'],
+    ]);
+    const text = cli(app.dir, ['init']).out;
+    expect(text).toContain('It found nothing it releases.');
+    expect(text).toContain('It leaves these for you:');
+    expect(text).toContain('see "Ship a desktop app"');
+  });
+
+  it("names lines after the branches that exist, keeps a main that isn't main, and a guide's own naming", () => {
+    const origin = mkdtempSync(join(tmpdir(), 'marquee-origin-'));
+    folders.push(origin);
+    const lib = repo({
+      'package.json': pkg({ name: '@acme/lib', version: '2.4.0' }),
+      '.github/workflows/ci.yml': "on:\n  push:\n    branches: [trunk, 'maintenance/*']\njobs: {}\n",
+      'docs/src/content/docs/upgrade/1.0.md': '# 1.0\n',
+      'docs/src/content/docs/upgrade/2.0.md': '# 2.0\n',
+    });
+    repos.push(lib);
+    execFileSync('git', ['init', '-q', '--bare', origin]);
+    lib.git('branch', '-m', 'trunk');
+    lib.git('remote', 'add', 'origin', origin);
+    lib.git('push', '-q', 'origin', 'trunk', 'trunk:maintenance/2.3');
+    lib.git('fetch', '-q', 'origin');
+    lib.git('remote', 'set-head', 'origin', 'trunk');
+    const { config } = init(lib.dir);
+    expect(config.lines).toEqual({ main: 'trunk', release: 'maintenance/{major}.{minor}' });
+    expect(config.docs).toEqual({ upgrade: 'docs/src/content/docs/upgrade/{major}.0.md' });
+  });
+
+  it('needs a git repository', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'marquee-plain-'));
+    folders.push(folder);
+    const said = cli(folder, ['init']);
+    expect(said.code).toBe(2);
+    expect(said.err).toContain("isn't in a git repository");
+  });
+});

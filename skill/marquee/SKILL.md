@@ -1,6 +1,6 @@
 ---
 name: marquee
-description: Release a project with Marquee. Use in a repository with a marquee.yaml, or one whose workflows call kurvball/marquee, when asked what runs where, what a release or a promotion would do, why one was refused, or how to ship a hotfix. Marquee's tools read; a person approves anything that moves.
+description: Release a project with Marquee. Use in a repository with a marquee.yaml, or one whose workflows call kurvball/marquee, when asked what runs where, what a release or a promotion would do, why one was refused, how to ship a hotfix, or how to set Marquee up. Marquee's tools read; a person approves anything that moves.
 ---
 
 # Marquee
@@ -33,6 +33,9 @@ argument); a plan with refusals is a finding, not an error.
   cherry-pick. Read it to the person; they run it with `--yes`, or label the pull request `hotfix`.
 - **"Why was the release refused?"** `plan`, or `pnpm exec marquee release --json` for a release, and read
   `refusals`.
+- **"Set Marquee up here."** `pnpm exec marquee init --json` reads `package.json` and the workflows: `facts.config`
+  is the `marquee.yaml` it would write, and `facts.found` what each key takes over and what it leaves. Show both to
+  the person; they run it with `--yes`.
 
 ## Rules
 

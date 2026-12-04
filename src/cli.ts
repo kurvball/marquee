@@ -5,6 +5,7 @@ import { parseArgs } from './args.ts';
 import { check, checkJson, checkOk, checkText, reservedOf } from './commands/check.ts';
 import { docsPlan } from './commands/docs.ts';
 import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
+import { initPlan } from './commands/init.ts';
 import { rollbackPlan } from './commands/rollback.ts';
 import { reportPlan } from './commands/report.ts';
 import { serve } from './commands/mcp.ts';
@@ -47,6 +48,7 @@ const VALUED: Readonly<Record<string, readonly string[]>> = {
   build: ['identity', 'target'],
 };
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
+  init: ['yes'],
   version: ['yes'],
   release: ['yes'],
   docs: ['yes'],
@@ -142,6 +144,12 @@ function dispatch(argv: readonly string[], io: Io): number {
       },
     });
     return 0;
+  }
+  if (command === 'init') {
+    if (args.positional.length > 0) throw new MarqueeError('usage', 'marquee init takes no arguments.');
+    if (args.values.has('record'))
+      throw new MarqueeError('usage', 'marquee init reads no record: leave out --record.');
+    return carry(initPlan(io.cwd, io.run ?? spawnRunner, args.values.get('config')), true);
   }
   if (command === 'status') {
     if (args.positional.length > 0) throw new MarqueeError('usage', 'marquee status takes no arguments.');

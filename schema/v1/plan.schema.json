@@ -14,7 +14,7 @@
     },
     "command": {
       "type": "string",
-      "description": "The command that planned: `plan`, `promote`, `rollback`, `build`, `version`, `release`, `docs` or `hotfix`."
+      "description": "The command that planned: `init`, `plan`, `promote`, `rollback`, `build`, `version`, `release`, `docs`, `hotfix` or `report`."
     },
     "ok": {
       "type": "boolean",
@@ -110,6 +110,40 @@
             "commit": {
               "type": "string",
               "description": "The commit it is taken at."
+            }
+          }
+        },
+        "config": {
+          "type": "string",
+          "description": "For init: the marquee.yaml it writes, as text.",
+          "x-added-in": "unreleased"
+        },
+        "found": {
+          "type": "array",
+          "description": "For init: what it read in the repository, where, and what in marquee.yaml takes it over.",
+          "x-added-in": "unreleased",
+          "items": {
+            "type": "object",
+            "description": "One thing init found.",
+            "additionalProperties": false,
+            "required": ["what", "from", "becomes"],
+            "properties": {
+              "what": {
+                "type": "string",
+                "description": "What it is, such as a workflow step or a script."
+              },
+              "from": {
+                "type": "string",
+                "description": "The file it is in."
+              },
+              "becomes": {
+                "type": ["string", "null"],
+                "description": "The key in marquee.yaml or the built-in gate that takes it over, or null when init leaves it for you."
+              },
+              "note": {
+                "type": "string",
+                "description": "What to know or do about it."
+              }
             }
           }
         }
