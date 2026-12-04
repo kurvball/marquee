@@ -1,0 +1,89 @@
+{
+  "v": 1,
+  "ok": false,
+  "at": "pr",
+  "base": "origin/main",
+  "gates": [
+    {
+      "gate": "forbid",
+      "ok": true,
+      "says": "None of the 1 forbidden paths is there.",
+      "summary": "None of the 1 forbidden paths is there."
+    },
+    {
+      "gate": "ashlar",
+      "ok": false,
+      "says": "It exited with 1.",
+      "summary": "2 counts rose, 5 fell",
+      "details": "| Rule | Before | After |\n| --- | ---: | ---: |\n| `max-lines` | 3 | 4 |\n| `no-comment` | 0 | 1 |\n| `no-disable` | 9 | 4 |\n\nThe two that rose are on the lines below. A count may only fall.",
+      "annotations": [
+        {
+          "file": "src/commands/plan.ts",
+          "line": 601,
+          "level": "error",
+          "title": "max-lines",
+          "message": "This file has 601 lines, over the limit of 600: split it.",
+          "id": "max-lines:src/commands/plan.ts"
+        },
+        {
+          "file": "src/pieces/feed.ts",
+          "line": 12,
+          "endLine": 14,
+          "level": "error",
+          "title": "no-comment",
+          "message": "A comment in code: say it with a name, or in the docs.",
+          "id": "no-comment:src/pieces/feed.ts:feed-moves"
+        }
+      ],
+      "links": [
+        {
+          "title": "The rules",
+          "url": "https://ashlar.kurvball.ca/rules/",
+          "kind": "docs"
+        }
+      ],
+      "tool": {
+        "name": "ashlar",
+        "version": "1.3.0"
+      },
+      "command": "pnpm exec ashlar check --gate --since origin/main",
+      "exit": 1,
+      "json": {
+        "v": 1,
+        "ok": false,
+        "summary": "2 counts rose, 5 fell",
+        "details": "| Rule | Before | After |\n| --- | ---: | ---: |\n| `max-lines` | 3 | 4 |\n| `no-comment` | 0 | 1 |\n| `no-disable` | 9 | 4 |\n\nThe two that rose are on the lines below. A count may only fall.",
+        "annotations": [
+          {
+            "file": "src/commands/plan.ts",
+            "line": 601,
+            "level": "error",
+            "title": "max-lines",
+            "message": "This file has 601 lines, over the limit of 600: split it.",
+            "id": "max-lines:src/commands/plan.ts"
+          },
+          {
+            "file": "src/pieces/feed.ts",
+            "line": 12,
+            "endLine": 14,
+            "level": "error",
+            "title": "no-comment",
+            "message": "A comment in code: say it with a name, or in the docs.",
+            "id": "no-comment:src/pieces/feed.ts:feed-moves"
+          }
+        ],
+        "links": [
+          {
+            "title": "The rules",
+            "url": "https://ashlar.kurvball.ca/rules/",
+            "kind": "docs"
+          }
+        ],
+        "tool": {
+          "name": "ashlar",
+          "version": "1.3.0"
+        }
+      }
+    }
+  ]
+}

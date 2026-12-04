@@ -6,7 +6,7 @@ import { versionNow } from '../context.ts';
 import { MarqueeError } from '../errors.ts';
 import type { JsonObject } from '../json.ts';
 import { execArgs, managerOf } from '../pm.ts';
-import { gatesAt, runGate, type Verdict } from '../pieces/gates.ts';
+import { gatesAt, runGate, shortened, type Verdict } from '../pieces/gates.ts';
 import { waitingChangesets } from '../pieces/changesets.ts';
 import { guard } from '../pieces/names.ts';
 import { productionOf } from '../rings.ts';
@@ -40,7 +40,7 @@ export function reservedOf(ctx: {
 
 export const topOf = (ctx: Context): string => ctx.git.out(['rev-parse', '--show-toplevel']);
 
-function namesVerdict(ctx: Context, base: string): Verdict {
+function namesVerdict(ctx: Context, base: string): Omit<Verdict, 'summary'> {
   const options = {
     root: topOf(ctx),
     reserved: reservedOf(ctx),
@@ -59,7 +59,7 @@ function changedSince(ctx: Context, base: string): string[] {
   return ctx.git.lines(['diff', '--name-only', '--diff-filter=AMR', `${base}...HEAD`]);
 }
 
-function changesetVerdict(ctx: Context, base: string): Verdict {
+function changesetVerdict(ctx: Context, base: string): Omit<Verdict, 'summary'> {
   const branch = ctx.env.GITHUB_HEAD_REF || ctx.git.currentBranch() || '';
   if (branch.startsWith('changeset-release/'))
     return { gate: 'changeset', ok: true, says: 'A Version Packages branch needs no changeset.' };
@@ -96,7 +96,7 @@ function changesetVerdict(ctx: Context, base: string): Verdict {
   };
 }
 
-function forbidVerdict(ctx: Context): Verdict {
+function forbidVerdict(ctx: Context): Omit<Verdict, 'summary'> {
   const found = ctx.config.forbid.flatMap((rule) => {
     const file = join(ctx.config.root, rule.path);
     if (!existsSync(file)) return [];
@@ -120,6 +120,11 @@ export function valuesFor(
   return values;
 }
 
+const answered = (verdict: Omit<Verdict, 'summary'>): Verdict => ({
+  ...verdict,
+  summary: shortened(verdict.says),
+});
+
 export function check(ctx: Context, options: CheckOptions): Checked {
   const wanted = (gate: string): boolean => options.only === null || options.only.includes(gate);
   const known = new Set([...Object.keys(BUILT_IN_AT), ...ctx.config.gates.map((gate) => gate.name)]);
@@ -132,10 +137,11 @@ export function check(ctx: Context, options: CheckOptions): Checked {
   }
   const verdicts: Verdict[] = [];
   if (options.at === 'pr') {
-    if (wanted('names') && ctx.config.names.length > 0) verdicts.push(namesVerdict(ctx, options.base));
+    if (wanted('names') && ctx.config.names.length > 0)
+      verdicts.push(answered(namesVerdict(ctx, options.base)));
     if (wanted('changeset') && existsSync(join(ctx.config.root, '.changeset')))
-      verdicts.push(changesetVerdict(ctx, options.base));
-    if (wanted('forbid') && ctx.config.forbid.length > 0) verdicts.push(forbidVerdict(ctx));
+      verdicts.push(answered(changesetVerdict(ctx, options.base)));
+    if (wanted('forbid') && ctx.config.forbid.length > 0) verdicts.push(answered(forbidVerdict(ctx)));
   }
   const gates = gatesAt(ctx, options.at).filter((gate) => wanted(gate.name));
   const needs = (name: string): boolean => gates.some((gate) => gate.run.includes(`{${name}}`));
@@ -149,10 +155,12 @@ export const checkOk = (checked: Checked): boolean => checked.verdicts.every((ve
 export function checkText(checked: Checked): string {
   if (checked.verdicts.length === 0) return `No gate runs at ${checked.at} here.\n`;
   const width = Math.max(...checked.verdicts.map((verdict) => verdict.gate.length));
-  const lines = checked.verdicts.map(
-    (verdict) =>
-      `${verdict.ok ? 'pass' : 'FAIL'}  ${verdict.gate.padEnd(width)}  ${verdict.says.replaceAll('\n', `\n${' '.repeat(width + 8)}`)}`,
-  );
+  const indent = `\n${' '.repeat(width + 8)}`;
+  const lines = checked.verdicts.map((verdict) => {
+    const said =
+      verdict.summary === shortened(verdict.says) ? verdict.says : `${verdict.summary}\n${verdict.says}`;
+    return `${verdict.ok ? 'pass' : 'FAIL'}  ${verdict.gate.padEnd(width)}  ${said.replaceAll('\n', indent)}`;
+  });
   const failed = checked.verdicts.filter((verdict) => !verdict.ok).length;
   lines.push(
     '',
@@ -168,5 +176,10 @@ export const checkJson = (checked: Checked): JsonObject => ({
   ok: checkOk(checked),
   at: checked.at,
   base: checked.base,
-  gates: checked.verdicts.map((verdict) => ({ ...verdict }) as unknown as JsonObject),
+  gates: checked.verdicts.map(
+    ({ gate, ok, says, summary, details, annotations, links, tool, command, exit, json }) =>
+      JSON.parse(
+        JSON.stringify({ gate, ok, says, summary, details, annotations, links, tool, command, exit, json }),
+      ) as JsonObject,
+  ),
 });

@@ -340,8 +340,9 @@ describe('the schemas', () => {
   });
 
   it.each(readdirSync(join(folder, 'samples')))('the sample %s validates', (file) => {
+    const name = file.replace(/\.json$/, '').replace(/-.*$/, '');
     valid(
-      file.replace(/\.json$/, '').replace(/-.*$/, ''),
+      name === 'answer' ? 'check#/$defs/answer' : name,
       readFileSync(join(folder, 'samples', file), 'utf8'),
     );
   });

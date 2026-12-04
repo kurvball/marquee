@@ -19,7 +19,11 @@ export function validatorFor(name: string): ValidateFunction {
     strictRequired: false,
   });
   ajv.addKeyword('x-added-in');
-  const validate = ajv.compile(JSON.parse(readFileSync(schemaFile(name), 'utf8')) as object);
+  const [file, pointer] = name.split('#') as [string, string | undefined];
+  const schema = JSON.parse(readFileSync(schemaFile(file), 'utf8')) as { $id: string };
+  const validate =
+    pointer === undefined ? ajv.compile(schema) : ajv.addSchema(schema).getSchema(`${schema.$id}#${pointer}`);
+  if (!validate) throw new Error(`${name} names no schema.`);
   cache.set(name, validate);
   return validate;
 }

@@ -10,14 +10,72 @@ release into a ring. Marquee runs it as a command and reads its answer; it impor
 ## The answer
 
 A gate passes when its command exits 0 and prints one JSON value. If that value is an object with `"ok": false`, the
-gate fails even on exit 0. Marquee reads no other field: the JSON is kept as it came, in `marquee check --json` and,
-for a release gate, as `gate-<name>.json` on the GitHub Release. A command that prints no JSON fails, and says so.
+gate fails even on exit 0. A command that prints no JSON fails, and says so. Any JSON will do, so any tool can be a
+gate; the JSON is kept as it came, in `marquee check --json` and, for a release gate, as `gate-<name>.json` on the
+GitHub Release.
 
 ```yaml title="marquee.yaml"
 gates:
-  ashlar: { at: [pr], run: pnpm exec ashlar check --json }
-  rehearse: { at: [release], run: 'pnpm exec rehearse compare --base {production} --head {head} --json' }
+  ashlar: { at: [pr], run: pnpm exec ashlar check --gate }
+  rehearse: { at: [release], run: 'pnpm exec rehearse compare --base {production} --head {head} --gate' }
 ```
+
+## The gate answer
+
+The family's tools, and any tool that wants its result shown well, print a **gate answer** with `--gate`: one JSON
+object on stdout, and nothing else. Logs go to stderr.
+
+| Field         | Required | What it holds                                                                           |
+| ------------- | -------- | --------------------------------------------------------------------------------------- |
+| `v`           | yes      | `1`.                                                                                    |
+| `ok`          | yes      | `true` when the change passes.                                                          |
+| `summary`     | yes      | One line, at most 200 characters, that says what was found: `2 counts rose, 5 fell`.    |
+| `details`     | no       | GitHub-flavoured Markdown, at most 10,000 characters, for whoever opens the gate.       |
+| `annotations` | no       | Findings in files, most important first: see below.                                     |
+| `links`       | no       | Where to see more: `title`, `url`, and `kind` (`preview`, `report`, `run` or `docs`).   |
+| `tool`        | no       | The tool that answered: `name`, and `version`, for a report that runs without a config. |
+
+An annotation names a `file` from the repository's root (`src/a.ts`, never `./`, `../` or an absolute path), a `level`
+and a `message`. It may name a `line` and `endLine`, a `column` and `endColumn` on one line, a short `title` such as
+the rule, and an `id` that stays the same on every run for the same finding. Without a `line`, it is about the whole
+file. `error` is what fails the gate (GitHub's `failure`), `warning` what a reviewer should see, `notice`
+information; an answer with `error` annotations says `"ok": false`.
+
+```json title="ashlar check --gate"
+{
+  "v": 1,
+  "ok": false,
+  "summary": "2 counts rose, 5 fell",
+  "details": "| Rule | Before | After |\n| --- | ---: | ---: |\n| `max-lines` | 3 | 4 |",
+  "annotations": [
+    {
+      "file": "src/commands/plan.ts",
+      "line": 601,
+      "level": "error",
+      "title": "max-lines",
+      "message": "This file has 601 lines, over the limit of 600: split it.",
+      "id": "max-lines:src/commands/plan.ts"
+    }
+  ],
+  "links": [{ "title": "The rules", "url": "https://ashlar.kurvball.ca/rules/", "kind": "docs" }],
+  "tool": { "name": "ashlar", "version": "1.3.0" }
+}
+```
+
+- **Exit codes:** 0 when `ok` is true, 1 when it is false. Any other exit is an error, not a verdict, and fails the
+  gate as one.
+- **Details** are self-contained: close every fence, no raw HTML, no heading above level 3. A report holding several
+  gates may shorten them, and may place only the first 50 annotations on lines.
+- **Forward:** a reader ignores fields it doesn't know, in the answer and in its annotations and links, and treats a
+  link `kind` it doesn't know as none. Version 1 only ever adds optional fields; anything else is a new `v`.
+- **Checked:** an answer that says `"v": 1` but breaks the contract still counts by its exit code, and Marquee says
+  what is wrong with it.
+
+Each gate in `marquee check --json` is that same answer, without its `v`, with Marquee's own fields added: `gate`, its
+name; `says`, Marquee's reading; `command` and `exit`; and `json`, what the command printed. The built-in gates answer
+the same way, so a report built from `marquee check --json` reads every gate alike. The schema is `$defs.answer` in
+`schema/v1/check.schema.json`, and its samples are in `schema/v1/samples/`: see the
+[JSON contract](/reference/json/).
 
 ## When each runs
 

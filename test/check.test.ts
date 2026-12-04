@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validatorFor } from '../src/config/schema.ts';
+import { shortened } from '../src/pieces/gates.ts';
 import { type Runner, spawnRunner } from '../src/shell.ts';
 import { cli, EMPTY, packageJson, repo, type Repo } from './helpers.ts';
 
@@ -44,10 +45,13 @@ function checked(dir: string, args: string[], env: Record<string, string> = {}, 
   );
   const value = JSON.parse(said.out) as {
     ok: boolean;
-    gates: { gate: string; ok: boolean; says: string; json?: unknown }[];
+    gates: { gate: string; ok: boolean; says: string; summary: string; json?: unknown }[];
   };
   expect(validatorFor('check')(value), JSON.stringify(validatorFor('check').errors)).toBe(true);
-  return { code: said.code, ...value };
+  const gates = value.gates.map(({ summary, ...gate }) =>
+    summary === shortened(gate.says) ? gate : { ...gate, summary },
+  );
+  return { code: said.code, ...value, gates };
 }
 
 describe('marquee check at pr', () => {
