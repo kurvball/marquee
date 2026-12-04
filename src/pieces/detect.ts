@@ -38,6 +38,7 @@ const PROSE =
 const GUIDE = /^(.*\/)?upgrade\/(v?)(\d+)((?:\.\d+)*)\.(mdx?)$/;
 const SHELL = /[\\<>;|$`]/;
 const HELD = '\u{FFFC}';
+const REHEARSE_GATE = '1.7.0';
 
 const TOOLS = [
   { name: 'ashlar', package: '@kurvball/ashlar', check: /\bashlar\s+check\b/, gate: '1.8.0' },
@@ -98,7 +99,11 @@ function rootIsPackage(seen: Seen): boolean {
     return true;
   }
   const packages = asRecord(parsed).packages;
-  return Array.isArray(packages) && packages.some((each) => each === '.' || each === './');
+  return (
+    !Array.isArray(packages) ||
+    packages.length === 0 ||
+    packages.some((each) => each === '.' || each === './')
+  );
 }
 
 function npmUnit(seen: Seen): Record<string, unknown> | null {
@@ -162,23 +167,28 @@ function rehearseGate(seen: Seen, gates: Record<string, Record<string, unknown>>
     .split('\n')
     .find((each) => /\brehearse\s+compare\b/.test(each))!;
   const tail = /\brehearse\s+compare\b(.*)$/.exec(line)![1]!.split(/\s(?:&&|\|\|)\s/)[0]!;
-  const based = /--base(?:=|\s+)\S+/.test(tail)
-    ? tail.replace(/--base(?:=|\s+)\S+/, '--base {base}')
-    : ` --base {base}${tail}`;
-  const left = SHELL.test(based) || based.includes(HELD);
+  const plain = /--base(?:=|\s+)[\w./\-\u{FFFC}]+(?=\s|$)/u;
+  const rest = tail.replace(plain, '');
+  const left = (/--base\b/.test(tail) && !plain.test(tail)) || SHELL.test(rest) || rest.includes(HELD);
+  const version = dependencyVersion(seen.pkg, '@kurvball/rehearse');
+  const gated = atLeast(version, REHEARSE_GATE);
   seen.found.push({
     what: '`rehearse compare`',
     from: compare.from,
     becomes: left ? null : 'gates.rehearse',
     ...(left
-      ? { note: 'It reads a GitHub expression or the shell besides its base: write the gate yourself.' }
-      : {}),
+      ? { note: 'It reads a GitHub expression or the shell besides a plain base: write the gate yourself.' }
+      : gated
+        ? {}
+        : { note: `rehearse ${REHEARSE_GATE} and later print the gate answer with --gate.` }),
   });
   if (left) return;
-  const json = /\s--json\b/.test(based) ? '' : ' --json';
+  const based = (plain.test(tail) ? tail.replace(plain, '--base {base}') : ` --base {base}${tail}`)
+    .replace(/\s--(?:json|gate)\b/g, '')
+    .trimEnd();
   gates.rehearse = {
     at: ['pr'],
-    run: `${execArgs(seen.repo.manager, 'rehearse', []).join(' ')} compare${based.trimEnd()}${json}`,
+    run: `${execArgs(seen.repo.manager, 'rehearse', []).join(' ')} compare${based} ${gated ? '--gate' : '--json'}`,
   };
 }
 

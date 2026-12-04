@@ -79,7 +79,8 @@ const ANSWER = new Set(['v', 'ok', 'summary', 'details', 'annotations', 'links',
 
 export function answerProblem(value: unknown, claimed = false): string | null {
   if (!isObject(value) || !('v' in value)) return null;
-  const own = !claimed && !('summary' in value) && Object.keys(value).some((key) => !ANSWER.has(key));
+  const own =
+    !claimed && !('summary' in value) && Object.keys(value).some((key) => !ANSWER.has(key.toLowerCase()));
   if (own) return null;
   const validate = validatorFor('check#/$defs/answer');
   return validate(value) ? null : (problemsOf(validate.errors)[0] ?? 'it is malformed.');
@@ -116,7 +117,7 @@ export function runGate(ctx: Context, gate: Gate, values: Readonly<Record<string
         : saysOk === false
           ? 'It exited with 0, and its JSON says "ok": false.'
           : 'It passed.';
-  const problem = answerProblem(parsed.value, /(?:^|\s)--gate\b/.test(command));
+  const problem = answerProblem(parsed.value, /(?:^|\s)--gate(?=\s|=|$)/.test(command));
   const why =
     problem === null ? verdict : `${verdict} Its gate answer doesn't match the contract: ${problem}`;
   const { summary, ...more } = answerOf(parsed.value) ?? { summary: shortened(why) };

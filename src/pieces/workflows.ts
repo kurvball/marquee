@@ -78,11 +78,13 @@ export function workflowsOf(repo: Repository, found: Found[]): Workflow[] {
       }
       if (!isObject(parsed)) return [];
       const push = asRecord(asRecord(parsed.on).push);
+      const defaultOf = (holder: unknown): unknown =>
+        asRecord(asRecord(asRecord(holder).defaults).run)['working-directory'];
       const jobs = Object.values(asRecord(parsed.jobs)).map((job) => {
         const steps = asRecord(job).steps;
         return (Array.isArray(steps) ? steps : []).map((step): Step => {
           const each = asRecord(step);
-          const dir = each['working-directory'];
+          const dir = each['working-directory'] ?? defaultOf(job) ?? defaultOf(parsed);
           return {
             run: typeof each.run === 'string' ? each.run : null,
             uses: typeof each.uses === 'string' ? each.uses : null,
@@ -138,7 +140,7 @@ export function pagesUnit(seen: Seen): Record<string, unknown> | null {
       const why =
         run === undefined || run.includes('\n')
           ? 'Its build is not one command: write `units.docs.build` yourself.'
-          : /\$\{\{/.test(run) || /\$\{\{/.test(out)
+          : [run, out, step!.dir ?? ''].some((each) => /\$\{\{/.test(each))
             ? 'Its build reads a GitHub expression: write `units.docs.build` yourself.'
             : null;
       if (why !== null) {
@@ -159,11 +161,11 @@ export function pagesUnit(seen: Seen): Record<string, unknown> | null {
   return null;
 }
 
-function shapeOf(name: string): string | null {
+function shapeOf(name: string, named: boolean): string | null {
   const shapes: readonly [RegExp, string][] = [
     [/^(v?)\d+\.x$/, '$1{major}.x'],
     [/^(v?)\d+\.\d+(\.x)?$/, '$1{major}.{minor}$2'],
-    [/^(v?)\d+$/, '$1{major}'],
+    ...(named ? [[/^(v?)\d+$/, '$1{major}'] satisfies [RegExp, string]] : []),
   ];
   const shape = shapes.find(([pattern]) => pattern.test(name));
   return shape === undefined ? null : name.replace(shape[0], shape[1]);
@@ -181,7 +183,7 @@ export function linesOf(seen: Seen): Record<string, unknown> | null {
     const prefix = glob.replace(/\*+$/, '');
     const shape = seen.repo.remote
       .filter((branch) => branch.startsWith(prefix))
-      .map((branch) => shapeOf(branch.slice(prefix.length)))
+      .map((branch) => shapeOf(branch.slice(prefix.length), LINE_NAMES.test(prefix)))
       .find((each) => each !== null);
     const from = [...new Set(files)].join(', ');
     if (taken || (shape === undefined && !LINE_NAMES.test(prefix))) {

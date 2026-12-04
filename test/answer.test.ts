@@ -158,7 +158,10 @@ describe('marquee check, composing answers', () => {
     expect(gate(0, { v: 1, ok: true }).says).toMatch(
       /^It passed\. Its gate answer doesn't match the contract: /,
     );
-    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.' }, ' -- --gate').says).toMatch(
+    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.' }).says).toMatch(
+      /^It passed\. Its gate answer doesn't match the contract: /,
+    );
+    expect(gate(0, { v: 1, ok: true, Summary: 'Fine.', base: 'main' }, ' -- --gate').says).toMatch(
       /^It passed\. Its gate answer doesn't match the contract: /,
     );
   });

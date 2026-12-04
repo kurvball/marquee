@@ -403,6 +403,86 @@ jobs:
     expect(text).toContain('see "Ship a desktop app"');
   });
 
+  it('takes a Rehearse gate only with a plain base, and with --gate from Rehearse 1.7.0', () => {
+    const gateOf = (run: string, rehearse?: string): unknown => {
+      const made = repo({
+        'package.json': pkg({
+          name: '@acme/lib',
+          version: '1.0.0',
+          ...(rehearse === undefined ? {} : { devDependencies: { '@kurvball/rehearse': rehearse } }),
+        }),
+        '.github/workflows/ci.yml': `on: pull_request\njobs:\n  c:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${JSON.stringify(run)}\n`,
+      });
+      repos.push(made);
+      return (
+        (init(made.dir).config.gates as Record<string, { run: string }> | undefined)?.rehearse?.run ?? null
+      );
+    };
+    expect(
+      gateOf('npx rehearse compare --base "$(git merge-base origin/main HEAD)" --out report'),
+    ).toBeNull();
+    expect(gateOf('npx rehearse compare --base main; echo done')).toBeNull();
+    expect(gateOf("npx rehearse compare --base origin/main --json 'contracts/**'", '^1.7.0')).toBe(
+      "npx --no-install rehearse compare --base {base} 'contracts/**' --gate",
+    );
+    expect(gateOf('npx rehearse compare', '1.6.0')).toBe(
+      'npx --no-install rehearse compare --base {base} --json',
+    );
+  });
+
+  it("reads a job's default working directory, leaves one that reads an expression, and keeps a lone package whose workspace file holds settings", () => {
+    const pages = (dirs: string): string => `on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+${dirs}    steps:
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+      - uses: actions/deploy-pages@v4
+`;
+    const defaults = repo({
+      '.github/workflows/pages.yml': pages('    defaults:\n      run:\n        working-directory: site\n'),
+    });
+    const expression = repo({
+      '.github/workflows/pages.yml': pages(
+        '    defaults:\n      run:\n        working-directory: ${{ matrix.dir }}\n',
+      ),
+    });
+    const lone = repo({
+      'package.json': pkg({ name: 'c', version: '1.0.0', private: true }),
+      'pnpm-workspace.yaml': 'allowBuilds:\n  esbuild: false\n',
+      '.github/workflows/release.yml':
+        'on: push\njobs:\n  r:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm publish\n',
+    });
+    repos.push(defaults, expression, lone);
+    expect(init(defaults.dir).config.units).toEqual({
+      docs: { kind: 'pages', build: 'cd site && npm run build', out: 'site/dist' },
+    });
+    expect(init(expression.dir).config.units).toBeUndefined();
+    expect(init(lone.dir).config.units).toEqual({ package: { kind: 'npm' } });
+  });
+
+  it('takes no issue-numbered branches as lines, and says when it cannot tell the main branch', () => {
+    const origin = mkdtempSync(join(tmpdir(), 'marquee-origin-'));
+    folders.push(origin);
+    const lib = repo({
+      '.github/workflows/ci.yml': "on:\n  push:\n    branches: [trunk, 'fix/*']\njobs: {}\n",
+    });
+    repos.push(lib);
+    execFileSync('git', ['init', '-q', '--bare', origin]);
+    lib.git('branch', '-m', 'trunk');
+    lib.git('remote', 'add', 'origin', origin);
+    lib.git('push', '-q', 'origin', 'trunk:fix/1234');
+    lib.git('fetch', '-q', 'origin');
+    lib.git('switch', '-q', '--detach');
+    const { json, config } = init(lib.dir);
+    expect(config.lines).toBeUndefined();
+    expect(json.facts.found[0]).toMatchObject({ what: 'The main branch', becomes: null });
+    expect(json.facts.found.map((each) => each.what)).toContain('Pushes to `fix/*`');
+  });
+
   it('takes main or master as main when origin names no default branch, and the branch it is on only last', () => {
     const lib = repo({ 'package.json': pkg({ name: '@acme/lib', version: '1.0.0' }) });
     repos.push(lib);

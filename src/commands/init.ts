@@ -44,7 +44,17 @@ function mainOf(git: Git, found: Found[]): string {
   const local = git.localBranches();
   const named = ['main', 'master'].find((name) => remote.includes(name) || local.includes(name));
   if (named !== undefined) return named;
-  const current = git.currentBranch() ?? 'main';
+  const current = git.currentBranch();
+  if (current === 'main') return current;
+  if (current === null) {
+    found.push({
+      what: 'The main branch',
+      from: 'git',
+      becomes: null,
+      note: 'origin names no default branch, there is no main or master, and HEAD is on no branch: set `lines.main`, or it is main.',
+    });
+    return 'main';
+  }
   found.push({
     what: `The branch ${current}, as main`,
     from: 'git',
