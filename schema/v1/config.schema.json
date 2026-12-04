@@ -1,0 +1,879 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/config.schema.json",
+  "title": "marquee.yaml",
+  "description": "One repository's release pipeline: its units, rings, lines and gates. A piece the file doesn't name isn't there.",
+  "x-added-in": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "repository": {
+      "type": "string",
+      "description": "The GitHub repository, `owner/name`. Without it, Marquee reads `GITHUB_REPOSITORY`, then the `origin` remote.",
+      "pattern": "^[\\w.-]+/[\\w.-]+$"
+    },
+    "version-file": {
+      "type": "string",
+      "description": "The JSON file whose `version` is the version, `package.json` unless it says otherwise.",
+      "default": "package.json"
+    },
+    "tag": {
+      "type": "string",
+      "description": "How a version becomes a tag, `v{version}` unless it says otherwise.",
+      "pattern": "\\{version\\}",
+      "default": "v{version}"
+    },
+    "lines": {
+      "type": "object",
+      "description": "The main line and the release lines cut from released tags.",
+      "additionalProperties": false,
+      "properties": {
+        "main": {
+          "type": "string",
+          "description": "The main line, `main` unless it says otherwise.",
+          "default": "main",
+          "minLength": 1
+        },
+        "release": {
+          "type": "string",
+          "description": "How a release line is named from a version: `release/{major}.x` or `release/{major}.{minor}`.",
+          "pattern": "\\{major\\}"
+        },
+        "fix-lands": {
+          "enum": ["main", "line"],
+          "default": "main",
+          "description": "Where a fix lands first by default: `main`, then a cherry-pick into the line; or the line, then a forward-port to `main`."
+        }
+      }
+    },
+    "units": {
+      "type": "object",
+      "description": "What each release builds once, at its tag.",
+      "additionalProperties": {
+        "$ref": "#/$defs/unit"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "rings": {
+      "type": "object",
+      "description": "Where a release runs, in order, from the first audience to everyone. Without rings, a project has one: `production`, which a release enters as it's made.",
+      "additionalProperties": {
+        "$ref": "#/$defs/ring"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "targets": {
+      "type": "object",
+      "description": "The servers, databases and feeds rings move releases into, each through its adapter.",
+      "additionalProperties": {
+        "$ref": "#/$defs/target"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "gates": {
+      "type": "object",
+      "description": "Commands that answer in JSON before a change enters a line or a release enters a ring.",
+      "additionalProperties": {
+        "$ref": "#/$defs/gate"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "names": {
+      "type": "object",
+      "description": "The private-names guard.",
+      "additionalProperties": false,
+      "required": ["reserved"],
+      "properties": {
+        "reserved": {
+          "type": "array",
+          "description": "The SHA-256 of each reserved name, in lowercase: `printf %s <word> | sha256sum`.",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "forbid": {
+      "type": "array",
+      "description": "Paths no change may add.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "why"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The path, relative to the config.",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "description": "What to do instead, said when the path appears.",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "custody": {
+      "type": "object",
+      "description": "Where signing and publishing secrets live. Marquee reads their names, never their values.",
+      "additionalProperties": {
+        "$ref": "#/$defs/custody"
+      }
+    },
+    "family": {
+      "type": "array",
+      "description": "Dependencies released by the same family: a release refuses a snapshot or an unreleased version of any of them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["package", "repository"],
+        "properties": {
+          "package": {
+            "type": "string",
+            "description": "The npm package name.",
+            "minLength": 1
+          },
+          "repository": {
+            "type": "string",
+            "description": "Its GitHub repository, `owner/name`.",
+            "pattern": "^[\\w.-]+/[\\w.-]+$"
+          }
+        }
+      }
+    },
+    "told": {
+      "type": "object",
+      "description": "What agents are told: a command that lists every role, attached to each release as `told.json`.",
+      "additionalProperties": false,
+      "required": ["run"],
+      "properties": {
+        "run": {
+          "type": "string",
+          "description": "The command, such as `pnpm exec rolecast list --json`.",
+          "minLength": 1
+        }
+      }
+    },
+    "changelog": {
+      "type": "object",
+      "description": "The changelog Changesets writes.",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "`CHANGELOG.md` unless it says otherwise.",
+          "default": "CHANGELOG.md"
+        },
+        "format": {
+          "type": "string",
+          "description": "A command run after the version step, such as `prettier --write CHANGELOG.md package.json`.",
+          "minLength": 1
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "description": "Rules for the docs that a release keeps.",
+      "additionalProperties": false,
+      "properties": {
+        "upgrade": {
+          "type": "string",
+          "description": "The upgrade guide a major release needs, with `{major}` filled in, such as `docs/src/content/docs/upgrade/v{major}.mdx`.",
+          "pattern": "\\{major\\}"
+        },
+        "since": {
+          "type": "array",
+          "description": "Folders whose `v=\"unreleased\"` the version step replaces with the version it releases.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "desktop-minimum": {
+      "type": "string",
+      "description": "The oldest desktop version this release's servers accept, written into the manifest and each feed's `range.json`.",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    }
+  },
+  "$defs": {
+    "unit": {
+      "type": "object",
+      "required": ["kind"],
+      "discriminator": {
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "The package as `pnpm pack` makes it: a tarball, published to npm only when the `NPM_PUBLISH` switch is on.",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "npm",
+              "description": "`npm`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "dir": {
+              "type": "string",
+              "description": "The package's folder, `.` unless it says otherwise.",
+              "default": "."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A docs site built at the tag and deployed to GitHub Pages when the release reaches its last ring.",
+          "additionalProperties": false,
+          "required": ["kind", "build", "out"],
+          "properties": {
+            "kind": {
+              "const": "pages",
+              "description": "`pages`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "build": {
+              "type": "string",
+              "description": "The command that builds the site, run with `DOCS_SITE` and `DOCS_BASE` set.",
+              "minLength": 1
+            },
+            "out": {
+              "type": "string",
+              "description": "The folder the build writes.",
+              "minLength": 1
+            },
+            "domain": {
+              "type": "string",
+              "description": "The custom domain Pages serves the site at, such as `marquee.kurvball.ca`.",
+              "pattern": "^[a-z0-9.-]+$"
+            },
+            "frozen": {
+              "type": "boolean",
+              "description": "Keep each older major at `/v<major>/`, built from its last tag. On unless set to false.",
+              "default": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A container image. Its build command prints the image digest as its last line.",
+          "additionalProperties": false,
+          "required": ["kind", "build"],
+          "properties": {
+            "kind": {
+              "const": "image",
+              "description": "`image`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "build": {
+              "type": "string",
+              "description": "The command that builds and pushes the image.",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A Electron desktop app, built once per identity and target at the tag, and promoted by moving a channel's feed.",
+          "additionalProperties": false,
+          "required": ["kind", "identities", "targets", "build", "out"],
+          "properties": {
+            "kind": {
+              "const": "electron",
+              "description": "`electron`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "identities": {
+              "type": "array",
+              "description": "Each installable build of the app, with its own id, API and update key, such as `staging` and `prod`.",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "targets": {
+              "type": "array",
+              "description": "Each operating system and architecture, such as `macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`.",
+              "items": {
+                "type": "string",
+                "pattern": "^(macos|linux|windows)-(x64|arm64)$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "build": {
+              "type": "string",
+              "description": "The build command for one identity and target, with `{identity}` and `{target}` filled in.",
+              "minLength": 1
+            },
+            "out": {
+              "type": "string",
+              "description": "The folder the build writes its installers and update files to, with `{identity}` and `{target}` filled in.",
+              "minLength": 1
+            },
+            "sign": {
+              "type": "object",
+              "description": "Signing, as a command the release job runs after the build, only when the custody it names holds every secret it needs.",
+              "additionalProperties": false,
+              "required": ["run", "custody", "needs"],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "description": "The signing command, with `{identity}`, `{target}` and `{out}` filled in.",
+                  "minLength": 1
+                },
+                "custody": {
+                  "type": "string",
+                  "description": "The custody, from `custody`, that holds the secrets.",
+                  "minLength": 1
+                },
+                "needs": {
+                  "type": "array",
+                  "description": "The names of the secrets the command needs. Marquee reads names only, never values.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A Tauri desktop app, built once per identity and target at the tag, and promoted by moving a channel's feed.",
+          "additionalProperties": false,
+          "required": ["kind", "identities", "targets", "build", "out"],
+          "properties": {
+            "kind": {
+              "const": "tauri",
+              "description": "`tauri`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "identities": {
+              "type": "array",
+              "description": "Each installable build of the app, with its own id, API and update key, such as `staging` and `prod`.",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "targets": {
+              "type": "array",
+              "description": "Each operating system and architecture, such as `macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`.",
+              "items": {
+                "type": "string",
+                "pattern": "^(macos|linux|windows)-(x64|arm64)$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "build": {
+              "type": "string",
+              "description": "The build command for one identity and target, with `{identity}` and `{target}` filled in.",
+              "minLength": 1
+            },
+            "out": {
+              "type": "string",
+              "description": "The folder the build writes its installers and update files to, with `{identity}` and `{target}` filled in.",
+              "minLength": 1
+            },
+            "sign": {
+              "type": "object",
+              "description": "Signing, as a command the release job runs after the build, only when the custody it names holds every secret it needs.",
+              "additionalProperties": false,
+              "required": ["run", "custody", "needs"],
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "description": "The signing command, with `{identity}`, `{target}` and `{out}` filled in.",
+                  "minLength": 1
+                },
+                "custody": {
+                  "type": "string",
+                  "description": "The custody, from `custody`, that holds the secrets.",
+                  "minLength": 1
+                },
+                "needs": {
+                  "type": "array",
+                  "description": "The names of the secrets the command needs. Marquee reads names only, never values.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Database migrations, tracked by name. A database holds a set of them, checked in both orders.",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "migrations",
+              "description": "`migrations`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "dir": {
+              "type": "string",
+              "description": "A folder of `.sql` files; each file name without `.sql` is a migration name.",
+              "minLength": 1
+            },
+            "manifest": {
+              "type": "object",
+              "description": "A JSON file that lists the migrations in order.",
+              "additionalProperties": false,
+              "required": ["file", "list", "name"],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The JSON file.",
+                  "minLength": 1
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The key of its list, such as `migrations`.",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The key of each entry's name, such as `id`.",
+                  "minLength": 1
+                },
+                "checksum": {
+                  "type": "string",
+                  "description": "The key of each entry's checksum, if it has one.",
+                  "minLength": 1
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The key of each entry's SQL file, relative to the manifest, if it has one.",
+                  "minLength": 1
+                }
+              }
+            },
+            "kinds": {
+              "type": "object",
+              "description": "A declared kind per migration name, which wins over what Marquee reads from its SQL.",
+              "additionalProperties": {
+                "enum": ["expand", "contract"]
+              }
+            },
+            "needs": {
+              "type": "object",
+              "description": "Per contract migration, the oldest release that no longer uses what it removes.",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^\\d+\\.\\d+\\.\\d+"
+              }
+            },
+            "order-check": {
+              "type": "string",
+              "description": "A command that applies the pending sets in both orders to a scratch database and compares the schemas, with `{first}` and `{second}` filled in.",
+              "minLength": 1
+            },
+            "previous-check": {
+              "type": "string",
+              "description": "A command that runs the previous release's tests on the new schema, with `{previous}` and `{head}` filled in.",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A local data store, such as an event log, that each release must open from the release before and the release before must open from it.",
+          "additionalProperties": false,
+          "required": ["kind", "sample", "check"],
+          "properties": {
+            "kind": {
+              "const": "store",
+              "description": "`store`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "sample": {
+              "type": "string",
+              "description": "The sample store each release keeps, relative to the config.",
+              "minLength": 1
+            },
+            "check": {
+              "type": "string",
+              "description": "A command that opens a store with a build, with `{store}` and `{build}` filled in; it exits 0 when the build reads it.",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Any other artifacts a release carries.",
+          "additionalProperties": false,
+          "required": ["kind", "out"],
+          "properties": {
+            "kind": {
+              "const": "files",
+              "description": "`files`."
+            },
+            "paths": {
+              "type": "array",
+              "description": "Paths, relative to the config's folder, whose changes make the unit build again. With none, every change does.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "build": {
+              "type": "string",
+              "description": "The command that writes them.",
+              "minLength": 1
+            },
+            "out": {
+              "type": "string",
+              "description": "The folder or file it writes.",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": ["adapter"],
+      "discriminator": {
+        "propertyName": "adapter"
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Cloud Run services. Plan mode only in v1.",
+          "additionalProperties": false,
+          "required": ["adapter", "project", "region", "services"],
+          "properties": {
+            "adapter": {
+              "const": "cloud-run",
+              "description": "`cloud-run`."
+            },
+            "project": {
+              "type": "string",
+              "description": "The Google Cloud project.",
+              "minLength": 1
+            },
+            "region": {
+              "type": "string",
+              "description": "The region.",
+              "minLength": 1
+            },
+            "services": {
+              "type": "object",
+              "description": "The service each image unit runs as.",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minProperties": 1
+            },
+            "worker": {
+              "type": "string",
+              "description": "The image unit that runs as a worker and moves first.",
+              "minLength": 1
+            },
+            "candidate": {
+              "type": "string",
+              "description": "The tag a 0% candidate gets, such as `candidate`.",
+              "default": "candidate",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "smoke": {
+              "type": "string",
+              "description": "A smoke command for the candidate, with `{url}` filled in.",
+              "minLength": 1
+            },
+            "jobs": {
+              "type": "string",
+              "description": "A command that checks the jobs before traffic moves.",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A Postgres database, migrated by the project's own apply command. Plan mode only in v1.",
+          "additionalProperties": false,
+          "required": ["adapter", "apply"],
+          "properties": {
+            "adapter": {
+              "const": "postgres",
+              "description": "`postgres`."
+            },
+            "apply": {
+              "type": "string",
+              "description": "The command that applies named migrations, with `{names}` filled in.",
+              "minLength": 1
+            },
+            "environment": {
+              "type": "string",
+              "description": "A folder of this database's own environment migrations, applied after the application's.",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "An Electron update feed: electron-builder's channel files beside the installers.",
+          "additionalProperties": false,
+          "required": ["adapter", "store", "path"],
+          "properties": {
+            "adapter": {
+              "const": "electron-feed",
+              "description": "`electron-feed`."
+            },
+            "store": {
+              "enum": ["dir"],
+              "description": "Where the feed lives. `dir`: a folder the project serves or syncs."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder.",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "description": "The address the folder is served at, written into nothing but the plan."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A Tauri updater feed: one `latest.json` per channel. Plan mode only in v1.",
+          "additionalProperties": false,
+          "required": ["adapter", "store", "path"],
+          "properties": {
+            "adapter": {
+              "const": "tauri-feed",
+              "description": "`tauri-feed`."
+            },
+            "store": {
+              "enum": ["dir", "bucket"],
+              "description": "Where the feed lives."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder or bucket path.",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "description": "The address the feed is served at."
+            }
+          }
+        }
+      ]
+    },
+    "ring": {
+      "type": "object",
+      "description": "One ring.",
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string",
+          "description": "The ring a release must be in before it enters this one.",
+          "minLength": 1
+        },
+        "approvers": {
+          "type": "array",
+          "description": "The GitHub logins allowed to move a release into this ring. Empty: anyone who can run the workflow.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "hotfix": {
+          "type": "boolean",
+          "description": "A release from a line may enter this ring directly, skipping the rings before it.",
+          "default": false
+        },
+        "gates": {
+          "type": "array",
+          "description": "The gates, from `gates`, run before a release enters this ring.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "servers": {
+          "type": "string",
+          "description": "The target, from `targets`, that runs this ring's servers.",
+          "minLength": 1
+        },
+        "database": {
+          "type": "string",
+          "description": "The target, from `targets`, that holds this ring's database.",
+          "minLength": 1
+        },
+        "desktop": {
+          "type": "object",
+          "description": "The desktop channels this ring moves.",
+          "additionalProperties": false,
+          "required": ["unit", "identity", "channels", "feed"],
+          "properties": {
+            "unit": {
+              "type": "string",
+              "description": "The desktop unit.",
+              "minLength": 1
+            },
+            "identity": {
+              "type": "string",
+              "description": "Its identity for this ring.",
+              "minLength": 1
+            },
+            "channels": {
+              "type": "array",
+              "description": "The channels this ring moves, such as `beta` or `stable`.",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "feed": {
+              "type": "string",
+              "description": "The feed target, from `targets`.",
+              "minLength": 1
+            }
+          }
+        },
+        "input": {
+          "type": "string",
+          "description": "The configuration file this ring deploys with; its commit is recorded on each Deployment.",
+          "minLength": 1
+        }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "description": "One gate.",
+      "additionalProperties": false,
+      "required": ["at", "run"],
+      "properties": {
+        "at": {
+          "type": "array",
+          "description": "When it runs: `pr`, `release`, `hotfix` or `ring`.",
+          "items": {
+            "enum": ["pr", "release", "hotfix", "ring"]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "run": {
+          "type": "string",
+          "description": "The command. It passes when it exits 0 and prints one JSON value; a top-level `\"ok\": false` fails it.",
+          "minLength": 1
+        },
+        "rings": {
+          "type": "array",
+          "description": "For `ring`, the rings it runs for. Without it, a ring runs the gates it lists.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "custody": {
+      "type": "object",
+      "description": "One custody.",
+      "additionalProperties": false,
+      "required": ["adapter"],
+      "properties": {
+        "adapter": {
+          "enum": ["github-environment", "secret-manager"],
+          "description": "`github-environment`: the secrets of a GitHub environment. `secret-manager`: Google Secret Manager, plan mode only in v1."
+        },
+        "environment": {
+          "type": "string",
+          "description": "The GitHub environment.",
+          "minLength": 1
+        },
+        "project": {
+          "type": "string",
+          "description": "The Google Cloud project.",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

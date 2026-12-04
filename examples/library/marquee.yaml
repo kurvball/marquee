@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../schema/v1/config.schema.json
+lines:
+  release: release/{major}.x
+units:
+  package: { kind: npm }
+  docs: { kind: pages, build: pnpm docs:build, out: docs/dist, domain: lib.acme.dev }
+gates:
+  ashlar: { at: [pr], run: pnpm exec ashlar check --json }
+forbid:
+  - path: ashlar.baseline.json
+    why: The library passes every Ashlar rule with no baseline. Fix the breaks, and remove the file.

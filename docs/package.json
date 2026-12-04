@@ -1,0 +1,17 @@
+{
+  "name": "marquee-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.ts",
+    "dev": "node scripts/generate.ts && astro dev",
+    "build": "node scripts/generate.ts && node scripts/build.ts",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.13",
+    "starlight-links-validator": "0.27.1",
+    "starlight-llms-txt": "0.12.0"
+  }
+}

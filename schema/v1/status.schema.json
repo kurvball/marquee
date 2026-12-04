@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/status.schema.json",
+  "title": "What runs where",
+  "description": "What `marquee status --json` prints: each ring's release, production's tag and where Marquee read it, and the open lines.",
+  "x-added-in": "0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "ok", "record", "repository", "version", "rings", "production", "lines"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1 for everything in schema/v1/."
+    },
+    "ok": {
+      "const": true,
+      "description": "Always true; an error prints error.schema.json instead."
+    },
+    "record": {
+      "type": "string",
+      "description": "Where Marquee read the record."
+    },
+    "repository": {
+      "type": ["string", "null"],
+      "description": "The GitHub repository, or null."
+    },
+    "version": {
+      "type": "string",
+      "description": "The version the version file holds."
+    },
+    "rings": {
+      "type": "array",
+      "description": "Each ring, in order.",
+      "items": {
+        "type": "object",
+        "description": "One ring, and what runs in it on the main line.",
+        "additionalProperties": false,
+        "required": ["ring", "environment", "release", "deployment", "since", "by"],
+        "properties": {
+          "ring": {
+            "type": "string",
+            "description": "The ring."
+          },
+          "environment": {
+            "type": "string",
+            "description": "The GitHub environment its Deployments use."
+          },
+          "release": {
+            "type": ["string", "null"],
+            "description": "The release it runs, or null."
+          },
+          "deployment": {
+            "type": ["string", "null"],
+            "description": "The Deployment that put it there, or null."
+          },
+          "since": {
+            "type": ["string", "null"],
+            "description": "When that Deployment was made."
+          },
+          "by": {
+            "type": ["string", "null"],
+            "description": "Who made it."
+          }
+        }
+      }
+    },
+    "production": {
+      "type": "object",
+      "description": "Production's tag: the base for Rehearse, the root of a line, and rollback's target.",
+      "additionalProperties": false,
+      "required": ["tag", "source", "environment", "deployment"],
+      "properties": {
+        "tag": {
+          "type": ["string", "null"],
+          "description": "The release production runs, or null."
+        },
+        "source": {
+          "enum": ["deployment", "release", "tag", "none"],
+          "description": "Where Marquee read it: a Deployment, the latest GitHub Release, the highest version tag on main, or nowhere."
+        },
+        "environment": {
+          "type": "string",
+          "description": "Production's environment on the main line."
+        },
+        "deployment": {
+          "type": ["string", "null"],
+          "description": "The Deployment, when the source is one."
+        }
+      }
+    },
+    "lines": {
+      "type": "array",
+      "description": "The open release lines.",
+      "items": {
+        "type": "object",
+        "description": "One open release line.",
+        "additionalProperties": false,
+        "required": ["name", "ref", "latest", "environment", "runsIn"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The line, such as `release/1.x`."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The Git ref Marquee read."
+          },
+          "latest": {
+            "type": ["string", "null"],
+            "description": "The line's newest release tag, or null."
+          },
+          "environment": {
+            "type": ["string", "null"],
+            "description": "For a project without rings, the environment the line's releases are recorded in."
+          },
+          "runsIn": {
+            "type": "array",
+            "description": "The environments whose live release is on this line. Empty: no ring runs it, and its branch can be deleted to close it.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

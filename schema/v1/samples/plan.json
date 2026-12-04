@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "command": "plan",
+  "ok": true,
+  "outcome": "planned",
+  "facts": {
+    "ring": "production",
+    "environment": "production",
+    "release": "v2.2.0",
+    "line": "main",
+    "running": "v2.1.0",
+    "production": "v2.1.0"
+  },
+  "refusals": [],
+  "steps": [
+    {
+      "n": 1,
+      "piece": "npm",
+      "does": "Publish v2.2.0's tarball to npm under the dist-tag latest",
+      "run": "npm publish acme-lib-2.2.0.tgz --tag latest --access public",
+      "note": "Skipped: the NPM_PUBLISH switch is off.",
+      "done": false
+    },
+    {
+      "n": 2,
+      "piece": "docs",
+      "does": "Deploy the docs built at v2.2.0 to GitHub Pages at lib.acme.dev",
+      "call": "the docs workflow: upload-pages-artifact, then deploy-pages",
+      "note": "Skipped: the DOCS_PAGES switch is off.",
+      "done": false
+    },
+    {
+      "n": 3,
+      "piece": "record",
+      "does": "Record v2.2.0 in production",
+      "call": "POST repos/acme/lib/deployments (environment production, ref v2.2.0, task marquee:promote), then its status: success",
+      "done": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+packages:
+  - '.'
+  - docs
+
+allowBuilds:
+  # Vitest and Astro bundle with esbuild, which ships its binary prebuilt; its install script only checks it.
+  esbuild: false
+  # Astro's image service. The docs use no images it would process, and its binary ships prebuilt.
+  sharp: false
+
+minimumReleaseAgeExclude:
+  - prettier@3.10.2

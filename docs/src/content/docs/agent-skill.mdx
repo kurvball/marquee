@@ -1,0 +1,20 @@
+---
+title: Agent skill
+description: What Marquee offers coding agents that release with it, the whole site as text at llms.txt, and the JSON every command prints.
+type: guides
+---
+
+Marquee serves agents the same facts it serves people. The whole site is text for an agent at [`llms.txt`](/llms.txt):
+a summary and the pages, grouped as in the sidebar, with the complete text in [`llms-full.txt`](/llms-full.txt) and a
+shorter one in [`llms-small.txt`](/llms-small.txt). The [JSON contract](/reference/json/) describes what every command
+prints with `--json`.
+
+## Rules for an agent
+
+- Run `marquee` through the package manager, `pnpm exec marquee`, never a bare `npx marquee`.
+- Read a plan before acting: run the command without `--yes`, read every step and refusal, then run it again with
+  `--yes` only when a person asked for that change.
+- Read `--json`, never the text a person reads: the text may change between versions, and the JSON keeps its shape
+  within `schema/v1/`.
+
+A skill Claude Code finds by itself comes with 1.0.0.

@@ -1,0 +1,16 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+---
+
+<p class="read-more">
+  <Icon name="open-book" />
+  <span><slot /></span>
+</p>
+
+<style>
+  .read-more {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+</style>

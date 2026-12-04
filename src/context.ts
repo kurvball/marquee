@@ -1,0 +1,99 @@
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import { loadConfig } from './config/load.ts';
+import type { Config } from './config/types.ts';
+import { MarqueeError } from './errors.ts';
+import { Git } from './git.ts';
+import { isObject, parseJson } from './json.ts';
+import { FileRecord } from './record/file.ts';
+import { GitHubRecord } from './record/github.ts';
+import type { RecordStore } from './record/types.ts';
+import { parseVersion, type Version } from './semver.ts';
+import { type Runner, spawnRunner } from './shell.ts';
+
+export type Env = Readonly<Record<string, string | undefined>>;
+
+export interface Context {
+  readonly config: Config;
+  readonly git: Git;
+  readonly record: RecordStore;
+  readonly run: Runner;
+  readonly env: Env;
+  readonly now: () => Date;
+  readonly repository: string | null;
+}
+
+export interface ContextOptions {
+  readonly cwd: string;
+  readonly config?: string;
+  readonly record?: string;
+  readonly run?: Runner;
+  readonly env?: Env;
+  readonly now?: () => Date;
+}
+
+export function repositoryOf(config: Config, env: Env, git: Git): string | null {
+  return config.repository ?? env.GITHUB_REPOSITORY ?? git.originRepository();
+}
+
+export function recordFor(
+  choice: string,
+  cwd: string,
+  repository: string | null,
+  run: Runner,
+  now: () => Date,
+): RecordStore {
+  if (choice.startsWith('file:')) {
+    const path = choice.slice('file:'.length);
+    if (path === '')
+      throw new MarqueeError('usage', '--record file: needs a path, such as --record file:record.json.');
+    return new FileRecord(isAbsolute(path) ? path : resolve(cwd, path), now);
+  }
+  if (choice !== 'github')
+    throw new MarqueeError('usage', `--record is github or file:<path>, not ${choice}.`);
+  if (repository === null) {
+    throw new MarqueeError(
+      'config',
+      "Marquee can't tell which GitHub repository this is: set `repository` in marquee.yaml, or give an `origin` remote on github.com, or use --record file:<path>.",
+    );
+  }
+  return new GitHubRecord(repository, run);
+}
+
+export function contextFor(options: ContextOptions): Context {
+  const run = options.run ?? spawnRunner;
+  const env = options.env ?? process.env;
+  const now = options.now ?? (() => new Date());
+  const config = loadConfig(options.cwd, options.config);
+  const git = new Git(config.root, run);
+  const repository = repositoryOf(config, env, git);
+  const record = recordFor(
+    options.record ?? env.MARQUEE_RECORD ?? 'github',
+    options.cwd,
+    repository,
+    run,
+    now,
+  );
+  return { config, git, record, run, env, now, repository };
+}
+
+export function versionNow(
+  config: Config,
+  read: (path: string) => string | null = (path) => readFileSync(path, 'utf8'),
+): Version {
+  const file = join(config.root, config.versionFile);
+  const text = read(file);
+  const parsed = text === null ? null : parseJson(text);
+  const value = parsed && parsed.ok && isObject(parsed.value) ? parsed.value.version : undefined;
+  const version = typeof value === 'string' ? parseVersion(value) : null;
+  if (!version)
+    throw new MarqueeError('config', `${config.versionFile} has no \`version\` Marquee can read as X.Y.Z.`);
+  return version;
+}
+
+export function packageName(ctx: { readonly config: Config }): string {
+  const text = readFileSync(join(ctx.config.root, ctx.config.versionFile), 'utf8');
+  const parsed = parseJson(text);
+  const name = parsed.ok && isObject(parsed.value) ? parsed.value.name : undefined;
+  return typeof name === 'string' ? name : 'package';
+}

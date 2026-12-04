@@ -1,0 +1,12 @@
+---
+import { Badge } from '@astrojs/starlight/components';
+
+interface Props {
+  v: string;
+}
+
+const { v } = Astro.props;
+const unreleased = v === 'unreleased';
+---
+
+<Badge text={unreleased ? 'Added in: unreleased' : `Added in: v${v}`} variant={unreleased ? 'caution' : 'note'} />

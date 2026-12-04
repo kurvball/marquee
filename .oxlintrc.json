@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "no-unused-vars": "error",
+    "eqeqeq": ["error", "smart"],
+    "no-console": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/require-module-specifiers": "off"
+  },
+  "ignorePatterns": ["examples/desktop/out", "dist", "docs/dist", "docs/src", "node_modules"]
+}

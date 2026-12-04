@@ -1,0 +1,71 @@
+---
+title: Read the record
+description: 'Tutorial unit 1: give a small library a marquee.yaml, read what runs in production from a record, and plan its next release without changing anything.'
+type: tutorial
+sidebar:
+  label: '1. Read the record'
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+In this unit, you give a small library a `marquee.yaml`, read what production runs from a record, and plan the next
+release. Nothing reaches GitHub: the record is one JSON file, which is also how Marquee's own tests run.
+
+## Before you begin
+
+- Node 22.18 or later, Git, and pnpm.
+- Marquee installed, as [Get started](/get-started/) says. The commands below run it as `pnpm exec marquee`.
+
+## Read what runs
+
+<Steps>
+
+1. Make a library with a version and one release tag:
+
+   ```sh title="Terminal"
+   mkdir lib && cd lib && git init -q -b main
+   printf '{ "name": "@acme/lib", "version": "1.0.0" }\n' > package.json
+   git add -A && git commit -qm "Start the library" && git tag -a v1.0.0 -m v1.0.0
+   ```
+
+2. Write its `marquee.yaml`. A library names its package and nothing else:
+
+   ```yaml title="marquee.yaml"
+   units:
+     package: { kind: npm }
+   ```
+
+3. Start an empty record:
+
+   ```sh title="Terminal"
+   printf '{ "v": 1, "releases": [], "deployments": [] }\n' > record.json
+   ```
+
+4. Read what runs:
+
+   ```console title="Terminal"
+   $ pnpm exec marquee status --record file:record.json
+   Marquee reads the file record /home/you/lib/record.json.
+   The version file says 1.0.0.
+
+   Ring        Runs       Since  By  Deployment
+   production  (nothing)
+
+   Production runs v1.0.0, from the highest version tag on main, since no Release or Deployment records it.
+
+   No release line is open.
+   ```
+
+   No Deployment records a release yet, so Marquee falls back to the highest version tag on `main`, and says so.
+
+5. Plan the release into production:
+
+   ```console title="Terminal"
+   $ pnpm exec marquee plan production --record file:record.json
+   ```
+
+   The plan lists each step with the command it runs or the API call it makes, ending with the Deployment that records
+   it. Steps behind a switch that is off, such as publishing to npm, say so. Nothing was done: `plan` never acts.
+
+</Steps>

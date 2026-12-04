@@ -1,0 +1,60 @@
+name: Bug report
+description: Marquee planned, released, promoted or refused something wrongly, or a command failed.
+title: 'Bug: '
+labels: ['needs-triage']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One bug per issue, please. A question or an idea goes to [Discussions](https://github.com/kurvball/marquee/discussions). For a security problem, don't open an issue: see the [security policy](https://github.com/kurvball/marquee/security/policy). Write the issue yourself, as the [AI policy](https://github.com/kurvball/marquee/blob/main/AI_POLICY.md) asks.
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The command, the folder you ran it in, and whether it ran on your machine or in a workflow.
+      placeholder: pnpm exec marquee plan production --release v1.4.0 --json
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What Marquee printed, and its exit code (`echo $?`).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What the plan or the release should have held, and why.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: The smallest marquee.yaml that shows it
+      description: With anything private left out. Never paste a secret's value.
+      render: yaml
+  - type: input
+    id: version
+    attributes:
+      label: Marquee version
+      description: '`pnpm exec marquee --version`'
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: '`node --version`'
+      placeholder: v22.18.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 26, Ubuntu 24.04, Windows 11
