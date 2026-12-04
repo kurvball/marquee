@@ -127,6 +127,8 @@ export const WITHHELD: readonly string[] = [
   'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
   'ACTIONS_ID_TOKEN_REQUEST_URL',
   'MARQUEE_SECRETS',
+  'NPM_CONFIG_USERCONFIG',
+  'npm_config_userconfig',
 ];
 
 export const withheld = (): Record<string, undefined> =>

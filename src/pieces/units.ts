@@ -38,6 +38,9 @@ export interface Work {
 export const workFolder = (ctx: Context, tag: string): string =>
   join(ctx.config.root, '.marquee', 'out', tag);
 
+export const tailOf = (ran: { stdout: string; stderr: string }): string =>
+  (ran.stderr.trim() || ran.stdout.trim()).split('\n').slice(-8).join('\n');
+
 export function artifactOf(file: string): Artifact {
   return { name: basename(file), size: statSync(file).size, sha256: sha256(readFileSync(file)) };
 }
@@ -87,10 +90,7 @@ function pagesBuild(ctx: Context, unit: PagesUnit, work: Work, base: string, arc
     act: () => {
       ensure(work.out);
       const ran = runCommand(ctx, unit.build, env);
-      if (ran.status !== 0)
-        throw new Error(
-          `${unit.build} failed: ${`${ran.stderr}${ran.stdout}`.trim().split('\n').slice(-5).join('\n')}`,
-        );
+      if (ran.status !== 0) throw new Error(`${unit.build} failed: ${tailOf(ran)}`);
       must(ctx, tar, ctx.config.root);
       const file = join(work.out, archive);
       const found = work.built.find((each) => each.unit === unit.name);
@@ -120,8 +120,7 @@ function filesSteps(ctx: Context, unit: FilesUnit, work: Work): Step[] {
         ensure(work.out);
         if (unit.build !== null) {
           const ran = runCommand(ctx, unit.build);
-          if (ran.status !== 0)
-            throw new Error(`${unit.build} failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
+          if (ran.status !== 0) throw new Error(`${unit.build} failed: ${tailOf(ran)}`);
         }
         if (!existsSync(source)) throw new Error(`${unit.out} isn't there after the build.`);
         let file = join(work.out, basename(source));
