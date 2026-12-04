@@ -2,6 +2,18 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 0.9.0
+
+_Released 2026-12-04._
+
+### Minor Changes
+
+- `marquee init` writes a first `marquee.yaml` from what a repository already does: its `package.json` and its workflows. It takes over the npm package, GitHub Pages, release lines, Ashlar and Rehearse gates, reserved-name hashes, the no-baseline rule, family tarballs, the formatter after the version, upgrade guides and the files that say which version added something, and names what it leaves for you. It plans first, writes with `--yes`, and never writes over a `marquee.yaml`.
+
+### Patch Changes
+
+- A gate that prints its own JSON, such as `rehearse compare --json`, is no longer reported as a broken gate answer because that JSON carries `"v": 1`. Marquee reads JSON as a gate answer when the gate's command passes `--gate`, when it gives a `summary`, or when it holds no field the answer doesn't know.
+
 ## 0.8.0
 
 _Released 2026-12-04._
