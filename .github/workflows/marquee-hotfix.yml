@@ -1,0 +1,75 @@
+name: Marquee hotfix
+
+on:
+  workflow_call:
+    inputs:
+      marquee:
+        description: The command that runs Marquee in the caller's checkout.
+        type: string
+        default: pnpm exec marquee
+      node-version:
+        description: The Node version to run it on.
+        type: string
+        default: '24'
+      label:
+        description: The label that sends a merged pull request into main on to the release line.
+        type: string
+        default: hotfix
+      checks:
+        description: The caller's workflows to start on the pull request it opens, which a workflow's own pull request doesn't start.
+        type: string
+        default: ci.yml
+
+jobs:
+  hotfix:
+    name: Hotfix lane
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      ((github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, inputs.label)) ||
+      (github.event.action == 'labeled' && github.event.label.name == inputs.label))) ||
+      github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Cut the line from production's tag, and open the cherry-pick pull request
+        id: pick
+        if: github.event_name == 'pull_request'
+        run: |
+          $MARQUEE hotfix --pr "$PR" --yes --json > pick.json || { cat pick.json; exit 1; }
+          echo "head=$(node -p 'const r = require("./pick.json"); r.steps.length > 0 ? r.facts.head : ""')" >> "$GITHUB_OUTPUT"
+        env:
+          MARQUEE: ${{ inputs.marquee }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Bring the line's fixes forward to main
+        id: forward
+        if: github.event_name == 'push'
+        run: |
+          $MARQUEE hotfix --forward --yes --json > forward.json || { cat forward.json; exit 1; }
+          echo "head=$(node -p 'const r = require("./forward.json"); r.steps.length > 0 ? r.facts.head : ""')" >> "$GITHUB_OUTPUT"
+        env:
+          MARQUEE: ${{ inputs.marquee }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Start the checks on the pull request it opened
+        if: steps.pick.outputs.head != '' || steps.forward.outputs.head != ''
+        run: for workflow in $CHECKS; do gh workflow run "$workflow" --ref "$HEAD"; done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ inputs.checks }}
+          HEAD: ${{ steps.pick.outputs.head || steps.forward.outputs.head }}

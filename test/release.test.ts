@@ -187,6 +187,38 @@ describe('marquee release', () => {
     );
   });
 
+  it("refuses a fix a line's production runs and main lacks, until a trailer says why it isn't needed", () => {
+    const { lib } = library('lines:\n  release: release/{major}.x\nunits:\n  package: { kind: npm }\n');
+    released(lib.dir, true);
+    lib.git('switch', '-q', '-c', 'release/1.x', 'v1.1.0');
+    const fix = lib.commit('Fix a on the line', { 'index.js': 'export const a = 2;\n' });
+    lib.commit('Version Packages (release/1.x)', {
+      'package.json': pkg('1.1.1'),
+      'CHANGELOG.md': changelog('1.1.1', '1.1.0'),
+    });
+    expect(released(lib.dir, true, { NPM_PUBLISH: 'false' }).outcome).toBe('done');
+    lib.git('switch', '-q', 'main');
+    lib.commit('Version Packages (main)', {
+      'package.json': pkg('1.2.0'),
+      'CHANGELOG.md': changelog('1.2.0', '1.1.0'),
+    });
+    const refused = released(lib.dir, true);
+    expect(refused).toMatchObject({ code: 1, outcome: 'refused' });
+    expect(refused.refusals).toEqual([
+      {
+        gate: 'flow-back',
+        says: `${fix.slice(0, 7)} "Fix a on the line" is in v1.1.1, which production/release-1.x runs, and not in this release. Port it here, or mark it with a "Marquee-Not-Needed: ${fix.slice(0, 12)} <why>" trailer.`,
+      },
+    ]);
+    lib.commit(
+      `Leave the line's fix behind\n\nMarquee-Not-Needed: ${fix.slice(0, 12)} main computes a another way`,
+    );
+    expect(released(lib.dir, true)).toMatchObject({ code: 0, outcome: 'done' });
+    expect(readFileSync(join(lib.dir, 'record.json.assets', 'v1.2.0', '.notes.md'), 'utf8')).toContain(
+      `### Not brought over\n\n- ${fix.slice(0, 12)} "Fix a on the line": main computes a another way`,
+    );
+  });
+
   it('refuses a version tagged on another line, a missing changelog section, and a unit it cannot release yet', () => {
     const { lib } = library('units:\n  package: { kind: npm }\n  api: { kind: image, build: ./build.sh }\n');
     lib.git('switch', '-q', '-c', 'other');

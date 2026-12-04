@@ -9,7 +9,9 @@ import type {
   Deployment,
   DeploymentState,
   NewDeployment,
+  NewPullRequest,
   NewRelease,
+  PullRequest,
   RecordStore,
   Release,
 } from './types.ts';
@@ -33,9 +35,36 @@ interface ApiDeployment {
   creator: { login: string } | null;
 }
 
+interface ApiPull {
+  number: number;
+  title: string;
+  state: string;
+  merged_at: string | null;
+  merge_commit_sha: string | null;
+  base: { ref: string };
+  head: { ref: string };
+  labels?: { name: string }[];
+}
+
 interface ApiStatus {
   state: DeploymentState;
 }
+
+const subjectOf = (message: string | undefined): string =>
+  (message ?? '')
+    .split(/\n\s*\n/)[0]!
+    .replace(/\s*\n\s*/g, ' ')
+    .trim();
+
+const pullOf = (found: ApiPull): PullRequest => ({
+  number: found.number,
+  title: found.title,
+  state: found.merged_at ? 'merged' : found.state === 'open' ? 'open' : 'closed',
+  base: found.base.ref,
+  head: found.head.ref,
+  mergeCommit: found.merged_at ? found.merge_commit_sha : null,
+  labels: (found.labels ?? []).map((label) => label.name),
+});
 
 const STATES: readonly DeploymentState[] = [
   'pending',
@@ -189,6 +218,43 @@ export class GitHubRecord implements RecordStore {
       '--clobber',
     ]);
     return ran.status === 0 ? join(folder, name) : null;
+  }
+
+  pullRequest(number: number): PullRequest | null {
+    const found = this.api(`repos/${this.repository}/pulls/${number}`, { missing: 'none' }) as ApiPull | null;
+    if (found === null) return null;
+    if (!found.merged_at) return pullOf(found);
+    const commits: string[] = [];
+    for (let page = 1; page <= 3; page += 1) {
+      const listed = this.api(`repos/${this.repository}/pulls/${number}/commits?per_page=100&page=${page}`);
+      if (!Array.isArray(listed)) break;
+      commits.push(
+        ...listed.map((each) => subjectOf((each as { commit?: { message?: string } }).commit?.message)),
+      );
+      if (listed.length < 100) break;
+    }
+    return { ...pullOf(found), commits };
+  }
+
+  pullRequestFrom(head: string, base: string): PullRequest | null {
+    const owner = this.repository.split('/')[0]!;
+    const query = `head=${encodeURIComponent(`${owner}:${head}`)}&base=${encodeURIComponent(base)}&state=open`;
+    const found = this.api(`repos/${this.repository}/pulls?${query}`);
+    const first = Array.isArray(found) ? (found[0] as ApiPull | undefined) : undefined;
+    return first ? pullOf(first) : null;
+  }
+
+  editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void {
+    this.api(`repos/${this.repository}/pulls/${number}`, { method: 'PATCH', body: pull });
+  }
+
+  openPullRequest(pull: NewPullRequest): number {
+    const made = this.api(`repos/${this.repository}/pulls`, { method: 'POST', body: pull }) as {
+      number?: number;
+    } | null;
+    if (!made || typeof made.number !== 'number')
+      throw new MarqueeError('failed', `GitHub opened no pull request from ${pull.head}.`);
+    return made.number;
   }
 
   private stateOf(id: number): DeploymentState {

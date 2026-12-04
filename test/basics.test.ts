@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/args.ts';
+import type { Config } from '../src/config/types.ts';
+import { distTagFor } from '../src/context.ts';
 import { carryOut, jsonOf, textOf, type Plan } from '../src/plan.ts';
 import { fill, quote } from '../src/shell.ts';
 import {
@@ -14,6 +16,18 @@ import {
 } from '../src/semver.ts';
 
 const v = (text: string) => parseVersion(text)!;
+
+describe('dist-tags', () => {
+  it("names a line's dist-tag after the line, never as something npm reads as a range", () => {
+    const config = { lines: { main: 'main' } } as Config;
+    expect(distTagFor(config, 'main')).toBe('latest');
+    expect(distTagFor(config, 'release/1.x')).toBe('release-1.x');
+    expect(distTagFor(config, 'release/0.4')).toBe('release-0.4');
+    expect(distTagFor(config, '1.x')).toBe('release-1.x');
+    expect(distTagFor(config, 'v2')).toBe('release-v2');
+    expect(distTagFor(config, 'x.4')).toBe('release-x.4');
+  });
+});
 
 describe('versions', () => {
   it('orders releases, with a pre-release before its release', () => {

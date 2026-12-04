@@ -78,6 +78,20 @@ merged commit with `gh` signed in:
 node src/cli.ts release
 ```
 
+## Hotfix
+
+When `main` holds work that mustn't ship yet, fix production from its own line:
+
+1. Merge the fix into `main` with a `patch` changeset and the `hotfix` label. The Hotfix workflow runs
+   `marquee hotfix --pr <n> --yes`: it cuts `release/<major>.x` from the tag production runs, cherry-picks the fix with
+   `-x`, and opens the pull request into the line, starting CI and the gates on it.
+2. Merge that pull request. The Release workflow opens **Version Packages (release/<major>.x)**; merging it releases
+   the patch, not marked latest, recorded in `production/release-<major>.x`.
+3. A fix made on the line first is brought forward by the same workflow (`marquee hotfix --forward`) as a pull request
+   into `main`. Until it merges, a release from `main` is refused by the flow-back gate.
+
+`marquee version` keeps `main` above the line: on `main`, it raises one waiting patch changeset to `minor`.
+
 ## Switches
 
 Both are written into the Release workflow and off until their repository variable says otherwise: `NPM_PUBLISH`
