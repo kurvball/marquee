@@ -10,6 +10,7 @@ import { secretsOf } from './desktop.ts';
 import { tailOf } from './units.ts';
 
 export const FLY_TOKEN = 'FLY_API_TOKEN';
+export const barOf = (relay: string): string => `https://${relay}.fly.dev/answers.js`;
 export const PREVIEW_TASK = 'marquee:preview';
 
 export interface Fly {
@@ -20,6 +21,7 @@ export interface Fly {
   readonly custody: string | null;
   readonly secrets: readonly string[];
   readonly smoke: string | null;
+  readonly answers: string | null;
 }
 
 export interface Preview {
@@ -41,6 +43,7 @@ export function flyOf(target: Target): Fly {
     custody: text(options.custody),
     secrets: Array.isArray(options.secrets) ? options.secrets.map(String) : [],
     smoke: text(options.smoke),
+    answers: text(options.answers),
   };
 }
 
@@ -55,7 +58,7 @@ export function previewsOf(ctx: Context, ring: Ring, pull: number): Preview[] {
 export const previewRing = (ctx: Context): Ring | null =>
   ctx.config.rings.find((each) => each.previews.length > 0) ?? null;
 
-function fly(ctx: Context, args: readonly string[], input?: string) {
+export function fly(ctx: Context, args: readonly string[], input?: string) {
   return ctx.run('fly', args, {
     cwd: ctx.config.root,
     env: { ...withheld(), [FLY_TOKEN]: ctx.env[FLY_TOKEN] ?? '', FLY_NO_UPDATE_CHECK: '1' },
@@ -174,7 +177,7 @@ export function flyRefusals(
   return refusals;
 }
 
-function flyStep(
+export function flyStep(
   ctx: Context,
   does: string,
   args: readonly string[],
@@ -197,7 +200,8 @@ function flyStep(
   };
 }
 
-const UNKNOWN = "Marquee can't ask Fly which apps are there without FLY_API_TOKEN, so it plans this one as";
+export const UNKNOWN =
+  "Marquee can't ask Fly which apps are there without FLY_API_TOKEN, so it plans this one as";
 
 function secretsInput(ctx: Context, target: Fly): string {
   const secrets = secretsOf(ctx);
@@ -243,6 +247,14 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
       `MARQUEE_PULL_REQUEST=${pull}`,
       '--env',
       `MARQUEE_COMMIT=${commit}`,
+      ...(target.answers === null
+        ? []
+        : [
+            '--env',
+            `MARQUEE_ANSWERS=${barOf(target.answers)}`,
+            '--build-arg',
+            `MARQUEE_ANSWERS=${barOf(target.answers)}`,
+          ]),
     ]),
   );
   if (target.smoke !== null) {

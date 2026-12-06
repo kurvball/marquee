@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "pull": 12,
+  "answers": [
+    {
+      "speaker": { "kind": "teammate", "name": "Sam Rivera" },
+      "works": true,
+      "note": "",
+      "commit": "9c1f0e2d4b7a8c6e5f3a1b2c3d4e5f6a7b8c9d0e",
+      "address": "https://acme-pr-12.fly.dev/",
+      "page": "https://acme-pr-12.fly.dev/cart",
+      "at": "2026-12-06T14:02:11.000Z"
+    },
+    {
+      "speaker": { "kind": "teammate", "name": "Noor" },
+      "works": false,
+      "note": "The total stays at zero after I add a second item.",
+      "commit": "9c1f0e2d4b7a8c6e5f3a1b2c3d4e5f6a7b8c9d0e",
+      "address": "https://acme-pr-12.fly.dev/",
+      "page": "https://acme-pr-12.fly.dev/cart",
+      "at": "2026-12-06T14:05:40.000Z"
+    }
+  ]
+}

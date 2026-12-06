@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Ran, type Runner, spawnRunner } from '../src/shell.ts';
 
@@ -6,6 +6,7 @@ export interface FakeApp {
   readonly org: string;
   readonly secrets: Record<string, string>;
   readonly deploys: string[][];
+  serves?: string;
 }
 
 const FAILED = (says: string): Ran => ({ status: 1, stdout: '', stderr: `Error: ${says}` });
@@ -63,6 +64,7 @@ export class FakeFly {
 
   runner(next: Runner = spawnRunner): Runner {
     return (program, args, options = {}) => {
+      if (program === 'curl') return this.curl(args.at(-1) ?? '');
       if (program !== 'fly') return next(program, args, options);
       this.calls.push([...args]);
       for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'MARQUEE_SECRETS'])
@@ -71,6 +73,14 @@ export class FakeFly {
         return FAILED('no access token available. Please login with flyctl auth login');
       return this.answer([...args], options.cwd ?? '.', options.input ?? '');
     };
+  }
+
+  private curl(url: string): Ran {
+    const app = /^https:\/\/([a-z0-9-]+)\.fly\.dev\/version$/.exec(url)?.[1];
+    const serves = app === undefined ? undefined : this.apps.get(app)?.serves;
+    return serves === undefined
+      ? { status: 22, stdout: '', stderr: 'curl: (22) The requested URL returned error: 404' }
+      : DONE(JSON.stringify({ v: 1, marquee: serves, repository: 'acme/app' }));
   }
 
   private answer(args: string[], cwd: string, input: string): Ran {
@@ -120,9 +130,12 @@ export class FakeFly {
     if (group === 'deploy') {
       const app = this.apps.get(flag('--app')!);
       if (!app) return FAILED(`Could not find App "${flag('--app')}"`);
-      if (!existsSync(join(cwd, flag('--config') ?? 'fly.toml')))
-        return FAILED(`the config file ${flag('--config')} doesn't exist`);
+      const folder = verb !== undefined && !verb.startsWith('--') ? join(cwd, verb) : cwd;
+      const config = join(folder, flag('--config') ?? 'fly.toml');
+      if (!existsSync(config)) return FAILED(`the config file ${config} doesn't exist`);
       if (this.failDeploy) return FAILED('smoke checks for 1 machine failed');
+      const version = /MARQUEE_VERSION = '([^']+)'/.exec(readFileSync(config, 'utf8'))?.[1];
+      if (version !== undefined) app.serves = version;
       app.deploys.push(args);
       return DONE(`Visit your newly deployed app at https://${flag('--app')}.fly.dev/\n`);
     }

@@ -220,14 +220,17 @@ when the organization doesn't hold it, `fly secrets import --stage` of the custo
 `https://<app>.fly.dev/`, then a Deployment of the commit in `<ring>/<app>`, task `marquee:preview`, whose status
 gives the address. The Deployment of an earlier commit is marked inactive before the deploy, so a deploy or smoke
 that fails leaves none live. `marquee preview <n> --down` plans `fly apps destroy` and marks the Deployment inactive.
+With `answers`, it also keeps the answers relay, the app `answers` names, at Marquee's own version, and gives each
+preview `MARQUEE_ANSWERS`, the address of the bar its pages load.
 
 - **State:** live once `FLY_API_TOKEN` is set. Without it, Marquee plans the app as new, and `--yes` refuses with the
   gate `fly` before anything runs. With it, the plan asks Fly which apps the organization holds, and a token Fly turns
   away is refused there. Marquee's tests run every step against a fake Fly.
 - **Needs:** `flyctl` on the `PATH`, which [`marquee-preview.yml`](/reference/workflows/#preview-marquee-previewyml)
   installs; `org` and `app`, with `{number}` in it; `FLY_API_TOKEN`, an org token for `org`; `custody` when the target
-  names `secrets`, none of them a token Marquee withholds, such as `GH_TOKEN` or `FLY_API_TOKEN`. One ring at most has
-  `previews`, and the job doesn't run in a ring's own GitHub environment.
+  names `secrets`, none of them a token Marquee withholds, such as `GH_TOKEN` or `FLY_API_TOKEN`;
+  `MARQUEE_ANSWERS_TOKEN` and `repository` when it names `answers`. One ring at most has `previews`, and the job
+  doesn't run in a ring's own GitHub environment.
 - **Guide:** [Preview each pull request](/guides/preview-each-pull-request/).
 
 ## Update feeds

@@ -1,0 +1,8 @@
+name: 'Answers from a preview, as the relay writes them on the pull request'
+describe: "Two people answer on pull request #7's preview: the relay writes one comment, and this is its json block, as a program reads it."
+covers: ['src/relay/answers.ts', 'schema/v1/answers.schema.json', 'contracts/answers.mjs']
+contract: true
+run: node contracts/answers.mjs > {{output}}/answers.json
+output:
+  file: answers.json
+  layout: json

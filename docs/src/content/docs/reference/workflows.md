@@ -377,7 +377,8 @@ Call it on `pull_request` with the types `opened`, `synchronize`, `reopened` and
 | `flyctl-version`    | string | `latest`                         | The `flyctl` version to install.                                                                                                                                                         |
 
 - **Secrets:** `FLY_API_TOKEN`, an org token for the organization the `fly` target names. Without it, the job is
-  refused before anything runs. **Outputs:** none.
+  refused before anything runs. `MARQUEE_ANSWERS_TOKEN`, when the target names an `answers` app: a fine-grained token
+  on the repository with Pull requests: read and write, and Deployments: read. **Outputs:** none.
 - **Permissions:** `contents: read`, `deployments: write`, `pull-requests: read`.
 
 ```yaml title=".github/workflows/preview.yml"
