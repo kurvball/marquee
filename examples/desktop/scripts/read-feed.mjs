@@ -41,7 +41,11 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 let failed = false;
-for (const arch of ['x64', 'arm64']) {
+for (const { platform, arch } of [
+  { platform: 'linux', arch: 'x64' },
+  { platform: 'linux', arch: 'arm64' },
+  { platform: 'win32', arch: 'x64' },
+]) {
   const dir = mkdtempSync(join(tmpdir(), 'fixture-updater-'));
   writeFileSync(
     join(dir, 'app-update.yml'),
@@ -49,7 +53,8 @@ for (const arch of ['x64', 'arm64']) {
   );
   process.env.APPIMAGE = join(dir, 'Fixture.AppImage');
   process.env.TEST_UPDATER_ARCH = arch;
-  const app = new updater.AppImageUpdater(null, {
+  const Updater = platform === 'win32' ? updater.NsisUpdater : updater.AppImageUpdater;
+  const app = new Updater(null, {
     version: '0.9.0',
     name: 'Fixture',
     isPackaged: true,
@@ -61,7 +66,7 @@ for (const arch of ['x64', 'arm64']) {
     quit: () => undefined,
     onQuit: () => undefined,
   });
-  Object.assign(app, { httpExecutor: new NodeExecutor(), _testOnlyOptions: { platform: 'linux' } });
+  Object.assign(app, { httpExecutor: new NodeExecutor(), _testOnlyOptions: { platform } });
   app.logger = null;
   app.autoDownload = false;
   app.disableDifferentialDownload = true;
@@ -71,7 +76,14 @@ for (const arch of ['x64', 'arm64']) {
   const ok = result.isUpdateAvailable && result.updateInfo.version === expected && files.length > 0;
   failed ||= !ok;
   console.log(
-    JSON.stringify({ arch, channel, offered: result.updateInfo.version, downloaded: files.length > 0, ok }),
+    JSON.stringify({
+      platform,
+      arch,
+      channel,
+      offered: result.updateInfo.version,
+      downloaded: files.length > 0,
+      ok,
+    }),
   );
   rmSync(dir, { recursive: true, force: true });
 }

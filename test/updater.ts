@@ -15,7 +15,7 @@ import {
   type DownloadOptions,
   HttpExecutor,
 } from 'builder-util-runtime';
-import { AppImageUpdater } from 'electron-updater';
+import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 
 class NodeExecutor extends HttpExecutor<ClientRequest> {
   createRequest(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest {
@@ -59,7 +59,7 @@ export async function serve(folder: string): Promise<Feed> {
 
 export interface Install {
   readonly version: string;
-  readonly platform: 'linux' | 'darwin';
+  readonly platform: 'linux' | 'darwin' | 'win32';
   readonly arch: 'x64' | 'arm64';
   readonly channel?: string;
   readonly stagingId?: string;
@@ -82,7 +82,8 @@ export async function updateFrom(feed: Feed, install: Install, download = false)
   process.env.APPIMAGE = join(dir, 'Fixture.AppImage');
   process.env.TEST_UPDATER_ARCH = install.arch;
   try {
-    const updater = new AppImageUpdater(null, {
+    const Updater = install.platform === 'win32' ? NsisUpdater : AppImageUpdater;
+    const updater = new Updater(null, {
       version: install.version,
       name: 'Fixture',
       isPackaged: true,

@@ -19,9 +19,10 @@ jobs:
     uses: ./.github/workflows/marquee-desktop.yml
     with:
       unit: app
-      targets: '[{ "target": "linux-x64", "runs-on": "ubuntu-24.04" }, { "target": "linux-arm64", "runs-on": "ubuntu-24.04-arm" }]'
+      targets: '[{ "target": "linux-x64", "runs-on": "ubuntu-24.04" }, { "target": "linux-arm64", "runs-on": "ubuntu-24.04-arm" }, { "target": "windows-x64", "runs-on": "windows-2025" }]'
       environment: ''
       marquee: node $GITHUB_WORKSPACE/src/cli.ts
+      install: pnpm install --frozen-lockfile --ignore-scripts
       prepare: examples/desktop/scripts/hosted.sh "$GITHUB_WORKSPACE/fixture"
       working-directory: fixture
       record: file:record.json

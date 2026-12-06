@@ -10,12 +10,20 @@ const [os, arch] = target.split('-');
 const installer =
   os === 'macos'
     ? `Fixture-${version}-${arch}-mac.zip`
-    : `Fixture-${version}-${arch === 'x64' ? 'x86_64' : arch}.AppImage`;
+    : os === 'windows'
+      ? `Fixture-Setup-${version}.exe`
+      : `Fixture-${version}-${arch === 'x64' ? 'x86_64' : arch}.AppImage`;
 const bytes = Buffer.from(`Fixture ${version} for ${identity} on ${target}\n`.repeat(64));
 writeFileSync(join(out, installer), bytes);
 const sha512 = createHash('sha512').update(bytes).digest('base64');
 const feed =
-  os === 'macos' ? 'latest-mac.yml' : arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml';
+  os === 'macos'
+    ? 'latest-mac.yml'
+    : os === 'windows'
+      ? 'latest.yml'
+      : arch === 'arm64'
+        ? 'latest-linux-arm64.yml'
+        : 'latest-linux.yml';
 writeFileSync(
   join(out, feed),
   [

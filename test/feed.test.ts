@@ -37,9 +37,17 @@ describe("the feed, read by electron-updater's own code", () => {
       );
       expect(beta).toMatchObject({ available: true, offered: '1.1.0' });
       expect(beta.downloaded).toContain('Fixture 1.1.0 for prod on linux-x64');
+      const windows = await updateFrom(
+        feed,
+        { version: '1.0.0', platform: 'win32', arch: 'x64', channel: 'beta' },
+        true,
+      );
+      expect(windows).toMatchObject({ available: true, offered: '1.1.0' });
+      expect(windows.downloaded).toContain('Fixture 1.1.0 for prod on windows-x64');
       for (const install of [
         { platform: 'linux', arch: 'arm64' },
         { platform: 'darwin', arch: 'arm64' },
+        { platform: 'win32', arch: 'x64' },
       ] as const) {
         expect(await updateFrom(feed, { version: '1.0.0', channel: 'beta', ...install })).toMatchObject({
           available: true,

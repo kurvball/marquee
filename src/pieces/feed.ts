@@ -111,11 +111,12 @@ export function applyMove(feed: string, move: FeedMove, built: string): void {
   const info = readInfo(join(built, builderFile(move.target)));
   if (info === null)
     throw new Error(`${builderFile(move.target)} isn't among the built files for ${move.target}.`);
+  const beside = readdirSync(built);
   for (const name of new Set([...info.files.map((file) => file.url), info.path])) {
-    const source = join(built, name);
-    if (!existsSync(source))
+    if (!existsSync(join(built, name)))
       throw new Error(`${builderFile(move.target)} names ${name}, which ${move.target}'s files don't hold.`);
-    copyFileSync(source, join(feed, name));
+    for (const each of [name, ...beside.filter((other) => other.startsWith(`${name}.`))])
+      copyFileSync(join(built, each), join(feed, each));
   }
   const { stagingPercentage: _was, ...rest } = info;
   writeInfo(
