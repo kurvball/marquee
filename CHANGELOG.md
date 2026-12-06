@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 1.1.1
+
+_Released 2026-12-06._
+
+### Patch Changes
+
+- `marquee-preview.yml` links `fly` to the `flyctl` that setup-flyctl installs, so a preview with `FLY_API_TOKEN` no longer stops at `spawnSync fly ENOENT`.
+
 ## 1.1.0
 
 _Released 2026-12-06._
