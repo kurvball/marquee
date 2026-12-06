@@ -95,13 +95,16 @@ function filesOf(folder: string): string[] {
   });
 }
 
-const ASSET = /^[A-Za-z0-9._+-]+$/;
+const ASSET = /^[A-Za-z0-9_+@-][A-Za-z0-9._+@-]*$/;
+
+export const renamedByGitHub = (names: readonly string[]): string[] =>
+  names.filter((name) => !ASSET.test(name) || name.includes('..') || name.endsWith('.'));
 
 function keepable(files: readonly string[], folder: string): void {
-  const renamed = files.map((file) => file.slice(folder.length + 1)).filter((name) => !ASSET.test(name));
+  const renamed = renamedByGitHub(files.map((file) => file.slice(folder.length + 1)));
   if (renamed.length > 0)
     throw new Error(
-      `GitHub renames a Release asset named ${renamed.map((name) => JSON.stringify(name)).join(', ')}, so the feed would name a file the Release doesn't hold: name each file with letters, digits, dots, dashes, underscores and plus signs only, as electron-builder's nsis.artifactName \`\${productName}-Setup-\${version}.\${ext}\` does.`,
+      `GitHub renames a Release asset named ${renamed.map((name) => JSON.stringify(name)).join(', ')}, so the feed would name a file the Release doesn't hold: name each file with letters, digits, dashes, underscores, plus and at signs, and single dots between them, such as with electron-builder's artifactName \`\${productName}-Setup-\${version}.\${ext}\` when the product's name has no space.`,
     );
 }
 
@@ -179,6 +182,7 @@ export function desktopSteps(ctx: Context, unit: DesktopUnit, work: Work): Step[
           act: () => {
             const ran = runCommand(ctx, command);
             if (ran.status !== 0) throw new Error(`${command} failed: ${tailOf(ran)}`);
+            keepable(filesOf(out), out);
             return `${filesOf(out).length} files in ${fill(unit.out, values)}.`;
           },
         });
@@ -225,6 +229,7 @@ export function buildPlan(ctx: Context, unit: DesktopUnit, identity: string, tar
       act: () => {
         const ran = runCommand(ctx, command);
         if (ran.status !== 0) throw new Error(`${command} failed: ${tailOf(ran)}`);
+        keepable(filesOf(out), out);
         return undefined;
       },
     },

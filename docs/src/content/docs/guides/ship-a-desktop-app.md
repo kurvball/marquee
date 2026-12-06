@@ -103,11 +103,15 @@ same commands everywhere.
 Without an Authenticode certificate the installer is unsigned. Windows SmartScreen warns the first people who run it,
 and electron-updater checks no publisher when it updates. The `sha512` in `latest.yml` guards each download against
 damage; to guard it against a feed someone changed, `sign` can sign each installer with a key of the app's own, as
-Marquee's fixture app does, and the app checks that signature before it installs.
+Marquee's fixture app does. The feed holds each file `latest.yml` names with the files beside it whose names extend
+it, such as its `.sig` and `.blockmap`, so the app can check that signature before it installs, and electron-updater
+can download only the blocks that changed.
 
 electron-builder names the installer `${productName} Setup ${version}.exe` by default. GitHub renames a Release asset
-with a space in its name, so `latest.yml` would name a file the Release doesn't hold: Marquee refuses such a name when
-it keeps the build's files. Name the installer without spaces:
+whose name holds a space, or any character but a letter, a digit, `-`, `_`, `+`, `@` and single dots between them,
+so `latest.yml` would name a file the Release doesn't hold. Marquee refuses such a name on every target, right after
+the build and before anything signs it. Name the installer without spaces, and write the product's name out in
+`artifactName` when it holds one:
 
 ```json title="package.json"
 {
