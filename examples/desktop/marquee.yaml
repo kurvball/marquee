@@ -11,9 +11,11 @@ units:
     sign: { run: 'node scripts/sign.mjs {out}', custody: release, needs: [FIXTURE_SIGNING_KEY] }
 targets:
   feed: { adapter: electron-feed, store: dir, path: feed }
+  previews: { adapter: fly, org: personal, app: 'marquee-fixture-pr-{number}', folder: site }
 rings:
   beta:
     hotfix: true
+    previews: previews
     desktop: { unit: app, identity: prod, channels: [beta], feed: feed }
   stable:
     after: beta

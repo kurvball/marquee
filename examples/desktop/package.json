@@ -15,7 +15,7 @@
     },
     "files": [
       "main.cjs",
-      "index.html"
+      "site/index.html"
     ],
     "linux": {
       "target": [
