@@ -5,7 +5,7 @@ type: examples
 ---
 
 `examples/desktop/` in Marquee's repository is a small Electron app with no servers. Its `marquee.yaml` has one
-`electron` unit with three targets, a feed folder, a `fly` target that previews pull requests, `beta` and `stable`
+`electron` unit with four targets, a feed folder, a `fly` target that previews pull requests, `beta` and `stable`
 rings, and a custody for signing.
 
 ## Try it
@@ -45,6 +45,10 @@ rings:
 
 The `Fixture preview` workflow calls `marquee-preview.yml` on each pull request that changes the fixture or the
 code that runs previews: each push brings the pull request's preview up at
-`https://marquee-fixture-pr-<number>.fly.dev/`, recorded on it as a Deployment in `beta/marquee-fixture-pr-<number>`,
-and closing the pull request takes it down. The job runs in the `previews` environment with the repository's
-`FLY_API_TOKEN`. Without the token, Marquee plans the preview and refuses it before anything runs.
+`https://marquee-fixture-pr-<number>.fly.dev/`, recorded on it as a Deployment in `beta/marquee-fixture-pr-<number>`.
+The job runs in the `previews` environment with the repository's `FLY_API_TOKEN`. Without the token, Marquee plans
+the preview and refuses it before anything runs.
+
+`Fixture preview down` takes it down when the pull request closes, merged or not. It runs for every pull request,
+since GitHub filters the `closed` event by `paths` too: a pull request whose last push no longer changes the fixture
+would otherwise keep its preview. When there is no preview to take down, it has nothing to do.
