@@ -15,12 +15,10 @@ release into production. Nothing reaches GitHub: the record is one JSON file, wh
 ## Before you begin
 
 - Node 22.18 or later, Git, and npm.
-- Marquee, installed globally from its latest release, so the library holds nothing of Marquee's. While Marquee's
-  repository is private, download the file with `gh` first, as [Get started](/get-started/) says:
+- Marquee, installed globally from npm, so the library holds nothing of Marquee's:
 
   ```sh title="Terminal"
-  gh release download --repo kurvball/marquee --pattern '*.tgz'
-  npm install --global ./kurvball-marquee-*.tgz
+  npm install --global @kurvball/marquee
   ```
 
   The commands below run it as `marquee`. In a project of your own, install it as a dev dependency instead.

@@ -1,27 +1,16 @@
 ---
 title: Get started
-description: Install Marquee in your repository from its latest release, write a marquee.yaml, and read what runs where.
+description: Install Marquee in your repository from npm, write a marquee.yaml, and read what runs where.
 type: get-started
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import PackageManagerTabs from '../../components/PackageManagerTabs.astro';
-import manifest from '../../../../package.json';
-
-export const release = `https://github.com/kurvball/marquee/releases/download/v${manifest.version}/kurvball-marquee-${manifest.version}.tgz`;
 
 Marquee is a command, `marquee`, and one config file, `marquee.yaml`. It needs Node 22.18 or later, Git, and the
-GitHub CLI (`gh`) signed in to the repository it reads. Install it as a dev dependency, from its latest release.
+GitHub CLI (`gh`) signed in to the repository it reads. Install it from npm, as a dev dependency.
 
-<PackageManagerTabs dev add={release} />
-
-While Marquee's repository is private, only people with access to it can download that file. Download it with `gh`
-first, then install the file:
-
-```sh title="Terminal"
-gh release download --repo kurvball/marquee --pattern '*.tgz'
-pnpm add -D ./kurvball-marquee-*.tgz
-```
+<PackageManagerTabs dev add="@kurvball/marquee" />
 
 Run it through your package manager, never as a bare `npx marquee`: npm's unscoped `marquee` is another package.
 

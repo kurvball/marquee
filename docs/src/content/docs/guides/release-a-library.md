@@ -68,8 +68,8 @@ GitHub identity, so no npm token is stored anywhere, and npm adds provenance to 
 repository.
 
 1. On npmjs.com, open the package's **Settings**, then **Trusted publishing**, and add a GitHub Actions publisher:
-   the repository, and `release.yml` as the workflow. A package that doesn't exist yet needs one first publish by
-   hand.
+   the repository, and `release.yml` as the workflow. npm names a trusted publisher only for a package it already
+   holds: publish the first version with a token, as below, then name the publisher and drop the token.
 2. Give the release job `id-token: write`, as the caller above does.
 3. Set the repository variable `NPM_PUBLISH` to `true`.
 

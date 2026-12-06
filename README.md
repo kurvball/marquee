@@ -40,11 +40,10 @@ Open lines:
 
 ## Install
 
-Marquee isn't on npm. Each version is a [GitHub Release](https://github.com/kurvball/marquee/releases) with the
-package's tarball attached:
+Install Marquee from npm, as a dev dependency:
 
 ```sh
-pnpm add -D https://github.com/kurvball/marquee/releases/download/v<version>/kurvball-marquee-<version>.tgz
+pnpm add -D @kurvball/marquee
 pnpm exec marquee --version
 ```
 

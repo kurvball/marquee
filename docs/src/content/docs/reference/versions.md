@@ -102,5 +102,5 @@ Nobody edits the version in `package.json` or `CHANGELOG.md` by hand.
 
 Each release is a tag `vX.Y.Z` and a GitHub Release whose notes are the version's section of `CHANGELOG.md`, with the
 release built once at the tag attached: the package's tarball, `kurvball-marquee-X.Y.Z.tgz`, the docs site built for
-`/` and for `/vX/`, `manifest.json` and `SHA256SUMS`. A Deployment to `production` records it. Install a version from
-its tarball, as [Get started](/get-started/) says; publishing to npm is written into the workflow, and off for now.
+`/` and for `/vX/`, `manifest.json` and `SHA256SUMS`. A Deployment to `production` records it. The same tarball is
+published to npm as `@kurvball/marquee`, which is where [Get started](/get-started/) installs it from.
