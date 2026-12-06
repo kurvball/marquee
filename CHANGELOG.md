@@ -2,6 +2,14 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 1.1.2
+
+_Released 2026-12-06._
+
+### Patch Changes
+
+- Marquee is published on npm as `@kurvball/marquee`: install it with `pnpm add -D @kurvball/marquee`. Nothing else changes.
+
 ## 1.1.1
 
 _Released 2026-12-06._

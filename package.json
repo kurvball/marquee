@@ -1,6 +1,6 @@
 {
   "name": "@kurvball/marquee",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Release a project through the rings it chooses: build once at the tag, promote the same release from ring to ring, and ship a hotfix from the tag production runs. Gates answer in JSON; every record lives on GitHub.",
   "keywords": [
     "release",
