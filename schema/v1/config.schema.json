@@ -835,6 +835,11 @@
               "type": "string",
               "description": "A smoke command for the preview once it deploys, with `{url}` filled in.",
               "minLength": 1
+            },
+            "answers": {
+              "type": "string",
+              "description": "The Fly app that takes answers from these previews, one for the repository, such as `acme-answers`. Marquee deploys its answers relay there, and gives each preview `MARQUEE_ANSWERS`, the address of the bar its pages load. The relay writes each answer to the pull request with `MARQUEE_ANSWERS_TOKEN`.",
+              "pattern": "^[a-z][a-z0-9-]*$"
             }
           }
         }

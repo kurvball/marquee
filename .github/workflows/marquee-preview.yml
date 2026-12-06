@@ -35,6 +35,9 @@ on:
       FLY_API_TOKEN:
         description: An org token for the Fly organization the preview target names, which makes and takes down one app per pull request.
         required: false
+      MARQUEE_ANSWERS_TOKEN:
+        description: A fine-grained token on the repository, with Pull requests read and write and Deployments read, that the answers relay writes answers with, when the preview target names one.
+        required: false
 
 concurrency:
   group: marquee-preview-${{ github.repository }}-${{ github.event.pull_request.number }}
@@ -84,5 +87,6 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MARQUEE_ANSWERS_TOKEN: ${{ secrets.MARQUEE_ANSWERS_TOKEN }}
           MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
           MARQUEE_SECRETS: ${{ toJSON(secrets) }}

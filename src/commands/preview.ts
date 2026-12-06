@@ -1,9 +1,12 @@
 import type { Context } from '../context.ts';
+import { relayCurrent, relayRefusals, relaySteps, relaysOf } from '../pieces/answers.ts';
+import { VERSION } from '../version.ts';
 import { MarqueeError } from '../errors.ts';
 import type { Plan, Refusal, Step } from '../plan.ts';
 import {
   type Apps,
   appsIn,
+  FLY_TOKEN,
   downSteps,
   flyRefusals,
   previewRing,
@@ -58,6 +61,15 @@ export function previewPlan(ctx: Context, options: PreviewOptions): Plan {
       : upSteps(ctx, preview, appsOf(preview.fly.org), pull, commit),
   );
   if (down && steps.every((step) => step.skip !== undefined)) steps.splice(0);
+  const relays = down ? [] : relaysOf(ctx, ring);
+  const stale = relays.filter((relay) => {
+    const current = Boolean(ctx.env[FLY_TOKEN]) && relayCurrent(ctx, relay);
+    if (current)
+      says.push(`${relay.app} runs Marquee ${VERSION}'s answers relay already, for these previews.`);
+    return !current;
+  });
+  refusals.push(...relayRefusals(ctx, stale, acting));
+  for (const relay of stale) steps.push(...relaySteps(ctx, relay, appsOf(relay.org)));
   return {
     command: 'preview',
     says,

@@ -129,6 +129,7 @@ export const WITHHELD: readonly string[] = [
   'MARQUEE_SECRETS',
   'FLY_API_TOKEN',
   'FLY_ACCESS_TOKEN',
+  'MARQUEE_ANSWERS_TOKEN',
   'NPM_CONFIG_USERCONFIG',
   'npm_config_userconfig',
 ];

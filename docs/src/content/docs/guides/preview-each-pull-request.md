@@ -109,9 +109,75 @@ nothing left to take down, it has nothing to do.
 Without `FLY_API_TOKEN`, Marquee plans the preview as if the app were new, and `--yes` refuses before anything runs.
 With it, the plan first asks Fly which apps the organization holds, so a token Fly turns away is refused there.
 
+## Take answers on the preview
+
+Someone who tries the preview can say It works or It doesn't, with their name and a note, and the answer lands on the
+pull request: one comment, updated in place, with a table for people and a JSON block for programs. They need no
+GitHub account.
+
+1. Name an app for the answers relay, one for the repository, in the `fly` target:
+
+   ```yaml title="marquee.yaml"
+   targets:
+     previews: { adapter: fly, org: acme, app: 'acme-pr-{number}', answers: acme-answers }
+   rings:
+     staging: { previews: previews }
+   ```
+
+2. Add the repository secret `MARQUEE_ANSWERS_TOKEN`: a fine-grained personal access token with access to this
+   repository only, and the permissions Pull requests: read and write, and Deployments: read. The relay writes each
+   answer with it, so the comment shows the token's owner as its author.
+3. Load the bar in the preview's pages. Each preview app gets `MARQUEE_ANSWERS`, the bar's address, as an environment
+   variable and as a build argument, and production gets none. Add the script tag only when it is set:
+
+   ```html title="index.html"
+   <script src="https://acme-answers.fly.dev/answers.js" async></script>
+   ```
+
+`marquee preview` keeps the relay at its own version: it asks `https://acme-answers.fly.dev/version` which version
+runs there, and when it isn't this one, it makes the app if it must, gives it `MARQUEE_ANSWERS_TOKEN`, and deploys
+the relay from `.marquee/answers/acme-answers/`, which it writes. The relay is a small Node server that ships in
+Marquee's package. It keeps nothing: the pull request's comment is where the answers live. It also redeploys when the
+previews or the repository it serves change. To give it a new token, change the secret, then
+`fly apps destroy acme-answers`: the next preview makes it again with the new one.
+
+The relay runs on one machine, as `marquee preview` deploys it: scaling it to more would let two answers given at once
+overwrite each other.
+
+The bar is a button in the page's corner, "Does it work?", in its own shadow root, so the page's styles don't reach
+it. It remembers the name in the browser.
+
+### What lands on the pull request
+
+The relay finds the comment it wrote, whose body starts with `<!-- marquee-answers -->`, or writes it, and adds the
+answer:
+
+| Who        | Says          | On        | When                 | Note                                       |
+| ---------- | ------------- | --------- | -------------------- | ------------------------------------------ |
+| Sam Rivera | ✅ It works   | `9c1f0e2` | 2026-12-06 14:02 UTC |                                            |
+| Noor       | ❌ It doesn't | `9c1f0e2` | 2026-12-06 14:05 UTC | The total stays at zero after I add a pen. |
+
+Below the table, a `json` block holds the same answers, as
+[Answers from a preview](/reference/json/#answers-from-a-preview) describes. A program reads them from the pull
+request's comments: the one the relay's token wrote whose body starts with `<!-- marquee-answers -->`, then the first
+`json` block in it. Anyone who can comment can write the same marker, so check the author. Each
+answer says who gave it, as `{ "kind": "teammate", "name": "Sam Rivera" }`, and the commit the preview ran.
+
+### What the relay refuses
+
+- An answer from any page but a preview's own, `https://acme-pr-<n>.fly.dev`.
+- An answer without a name, or with a note over 500 characters.
+- An answer once the pull request is closed or merged, the 51st on one pull request, and one that would make the
+  comment longer than GitHub takes.
+- More than 30 answers in an hour from one address, and more than 300 in an hour in all.
+
+Names are what each person typed: the relay checks none. The table escapes links, headings and mentions, so what
+someone types stays text.
+
 ## What it leaves behind
 
 - **One machine per preview,** from `--ha=false`, at the size `fly.toml` gives. Set `auto_stop_machines` in
   `fly.toml` so a preview nobody opens costs nothing.
+- **The answers relay,** one machine that stops when no one answers. It stays up when a preview goes down.
 - **One GitHub environment per pull request,** `staging/acme-pr-12`, which GitHub keeps in the repository's settings
   after the Deployment is inactive. Delete old ones there when the list grows.

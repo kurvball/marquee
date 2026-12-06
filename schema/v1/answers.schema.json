@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marquee.kurvball.ca/schema/v1/answers.schema.json",
+  "title": "Answers from a preview",
+  "description": "What people said on a pull request's preview, as the answers relay keeps it: the `json` code block of the one comment on the pull request, written with the relay's token, whose body starts with `<!-- marquee-answers -->`. The relay updates that comment in place with each answer.",
+  "x-added-in": "unreleased",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "pull", "answers"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The contract version: 1 for everything in schema/v1/."
+    },
+    "pull": {
+      "type": "integer",
+      "description": "The pull request."
+    },
+    "answers": {
+      "type": "array",
+      "description": "Each answer, oldest first, 50 at most.",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "description": "One person's answer.",
+        "additionalProperties": false,
+        "required": ["speaker", "works", "note", "commit", "address", "page", "at"],
+        "properties": {
+          "speaker": {
+            "type": "object",
+            "description": "Who answered, in the shape a record of agent sessions gives a speaker. The name is the one the person typed, not checked.",
+            "additionalProperties": false,
+            "required": ["kind", "name"],
+            "properties": {
+              "kind": {
+                "const": "teammate",
+                "description": "`teammate`: someone who tried the preview, who need not have the app the team builds with."
+              },
+              "name": {
+                "type": "string",
+                "description": "Their name, as they typed it.",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            }
+          },
+          "works": {
+            "type": "boolean",
+            "description": "true for It works, false for It doesn't."
+          },
+          "note": {
+            "type": "string",
+            "description": "What they saw, in their words; empty when they wrote nothing.",
+            "maxLength": 500
+          },
+          "commit": {
+            "type": ["string", "null"],
+            "description": "The commit the preview ran: its Deployment's, or else the pull request's head when they answered."
+          },
+          "address": {
+            "type": "string",
+            "description": "The preview's address, `https://<app>.fly.dev/`."
+          },
+          "page": {
+            "type": "string",
+            "description": "The page of the preview they answered on."
+          },
+          "at": {
+            "type": "string",
+            "description": "When, in UTC, as an ISO 8601 time."
+          }
+        }
+      }
+    }
+  }
+}
