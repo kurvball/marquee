@@ -31,7 +31,7 @@ without rings records `main`'s releases in the environment `production` and each
 ## A pull request's preview
 
 A preview is a commit, not a release, so it never reads as what a ring runs. `marquee preview` records it as a
-transient Deployment of the pull request's head commit, task `marquee:preview`, in an environment of its own,
+Deployment of the pull request's head commit, task `marquee:preview`, in an environment of its own,
 `<ring>/<app>` such as `staging/acme-pr-12`, with the preview's address on its status. Its payload holds the pull
 request's number, the app, the address and the target. Taking the preview down marks it inactive. See
 [Preview each pull request](/guides/preview-each-pull-request/).

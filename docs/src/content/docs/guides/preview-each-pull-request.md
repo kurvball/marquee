@@ -22,6 +22,8 @@ owns the Fly account:
    ```
 
 3. Add the token to the repository as the secret `FLY_API_TOKEN`: Settings, Secrets and variables, Actions.
+4. Create a GitHub environment for the previews, such as `previews`, and add the secrets each preview app needs to
+   it: Settings, Environments.
 
 A deploy token, `fly tokens create deploy`, can't make a new app, so it doesn't work for previews.
 
@@ -37,23 +39,32 @@ targets:
     org: acme
     app: 'acme-pr-{number}'
     config: fly.toml
-    custody: staging
+    custody: previews
     secrets: [DATABASE_URL, SESSION_KEY]
     smoke: 'curl -fsS {url}healthz'
 rings:
   staging: { previews: previews }
   production: { after: staging }
 custody:
-  staging: { adapter: github-environment, environment: staging }
+  previews: { adapter: github-environment, environment: previews }
 ```
 
 - **`config`** is the app's `fly.toml`. Fly builds the image it describes on its own builders, so the runner needs no
   Docker. Its `app` line is replaced by each pull request's app.
 - **`secrets`** are the names, from the custody, that each preview app gets before it deploys. Marquee hands their
-  values to `fly secrets import` on stdin, and prints none.
+  values to `fly secrets import` on stdin, each in its `"""` form so Fly keeps it as given, and prints none. A value
+  that holds `"""` or a carriage return is refused, and so is a token Marquee withholds, such as `GH_TOKEN`.
 - **`smoke`** runs once the preview deploys, with `{url}` its address.
 
-The app's name is global on Fly: `acme-pr-12` must be free, and at most 63 characters.
+The app's name is global on Fly: `acme-pr-12` must be free, and at most 63 characters. Marquee takes an app with
+that name in the organization for the pull request's own, so keep the pattern for previews only.
+
+A preview runs the pull request's code with the custody's secrets, before anyone reviews it, at an address anyone
+can open. Give the previews secrets of their own, such as a staging database's, never production's.
+
+The custody's environment is the one the job runs in. Keep it apart from the rings': GitHub records a Deployment of
+each job that runs in an environment, and its success marks the ring's own Deployments there inactive, so the ring
+would read as running nothing. Marquee refuses a job that runs in a ring's environment.
 
 ## Call the workflow
 
@@ -69,12 +80,12 @@ jobs:
     permissions: { contents: read, deployments: write, pull-requests: read }
     uses: kurvball/marquee/.github/workflows/marquee-preview.yml@<sha> # v1.1.0
     with:
-      environment: staging
+      environment: previews
     secrets: inherit
 ```
 
-`environment` is the GitHub environment whose secrets the custody names. A pull request from a fork gets no preview:
-it runs with no secrets.
+`environment` is the GitHub environment whose secrets the custody names. A pull request from a fork or from
+Dependabot gets no preview: it runs with no secrets.
 
 ## What each push does
 
@@ -82,11 +93,15 @@ it runs with no secrets.
 
 1. `fly apps create acme-pr-12 --org acme`, unless the app is there.
 2. `fly secrets import --app acme-pr-12 --stage`, the custody's secrets on stdin.
-3. `fly deploy --app acme-pr-12 --config fly.toml --remote-only --ha=false`, with the image labelled after the
+3. The Deployment of an earlier commit marked inactive, when there is one, since the app is about to change.
+4. `fly deploy --app acme-pr-12 --config fly.toml --remote-only --ha=false`, with the image labelled after the
    pull request and its commit, and `MARQUEE_PULL_REQUEST` and `MARQUEE_COMMIT` in the app's environment.
-4. The smoke command, at `https://acme-pr-12.fly.dev/`.
-5. A Deployment of the commit in the environment `staging/acme-pr-12`, task `marquee:preview`, its status giving the
-   address. GitHub marks it transient, and the one before it inactive.
+5. The smoke command, at `https://acme-pr-12.fly.dev/`.
+6. A Deployment of the commit in the environment `staging/acme-pr-12`, task `marquee:preview`, its status giving the
+   address.
+
+When the deploy or the smoke fails, the job fails and no Deployment is live, so the pull request shows no preview
+until a push brings one up.
 
 `marquee preview 12 --down --yes` runs `fly apps destroy acme-pr-12 --yes`, then marks the Deployment inactive. With
 nothing left to take down, it has nothing to do.

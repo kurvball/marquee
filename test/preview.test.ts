@@ -55,7 +55,10 @@ interface Planned {
   readonly text: string;
 }
 
-const SECRETS = { DATABASE_URL: 'postgres://preview', SIGNING_PEM: 'line one\nline two' };
+const SECRETS = {
+  DATABASE_URL: ' "postgres://preview#main" ',
+  SIGNING_PEM: '-----BEGIN KEY-----\n  line two\n-----END KEY-----\n',
+};
 
 function preview(dir: string, args: string[], fly: FakeFly, env: Record<string, string> = {}): Planned {
   const said = cli(dir, ['preview', ...args, '--json', '--record', 'file:record.json'], env, fly.runner());
@@ -148,8 +151,24 @@ describe('marquee preview', () => {
     const said = preview(lib.dir, ['12', '--yes'], fly, env);
     expect(said.outcome).toBe('done');
     expect(said.steps[0]).toMatchObject({ skipped: true, note: 'Skipped: acme-pr-12 is already there.' });
+    expect(said.steps[2]!.does).toBe(
+      "Mark the Deployment of #12's preview in staging/acme-pr-12 inactive, before the app changes",
+    );
     expect(fly.apps.get('acme-pr-12')!.deploys).toHaveLength(2);
     expect(deployments(lib.dir).map((each) => each.state)).toEqual(['inactive', 'success']);
+  });
+
+  it('leaves no preview live when the smoke fails on a new commit', () => {
+    const lib = app();
+    const fly = new FakeFly();
+    const env = { FLY_API_TOKEN: fly.token, ...SECRETS };
+    preview(lib.dir, ['12', '--yes'], fly, env);
+    lib.commit('Break the smoke', { 'marquee.yaml': CONFIG.replace("'test -n {url}'", "'test -z {url}'") });
+    const said = preview(lib.dir, ['12', '--yes'], fly, env);
+    expect(said.code).toBe(1);
+    expect(said.outcome).toBe('failed');
+    expect(fly.apps.get('acme-pr-12')!.deploys).toHaveLength(2);
+    expect(deployments(lib.dir).map((each) => each.state)).toEqual(['inactive']);
   });
 
   it('refuses a preview for a pull request that merged, or one the record lacks', () => {
@@ -187,6 +206,53 @@ describe('marquee preview', () => {
       { gate: 'custody', says: "staging holds no SIGNING_PEM, which the `previews` target's apps need." },
     ]);
     expect(fly.apps.size).toBe(0);
+  });
+
+  it('refuses a secret Marquee withholds, a job in a ring’s own environment, and a value Fly can’t take', () => {
+    const lib = app(
+      CONFIG.replace('[DATABASE_URL, SIGNING_PEM]', '[DATABASE_URL, SIGNING_PEM, github_token]'),
+    );
+    const fly = new FakeFly();
+    expect(preview(lib.dir, ['12'], fly, { MARQUEE_ENVIRONMENT: 'Staging/web' }).refusals).toEqual([
+      {
+        gate: 'custody',
+        says: "This job runs in the GitHub environment `Staging/web`, which holds the staging ring's Deployments, and GitHub's own Deployment of the job would mark them inactive: keep the previews' secrets in an environment of their own, such as `previews`.",
+      },
+      {
+        gate: 'custody',
+        says: "`targets.previews.secrets` names github_token, which Marquee keeps from every command it runs: a preview can't have it.",
+      },
+    ]);
+    expect(preview(lib.dir, ['12', '--down'], fly).refusals).toEqual([]);
+    const odd = app();
+    const said = preview(odd.dir, ['12', '--yes'], fly, {
+      FLY_API_TOKEN: fly.token,
+      DATABASE_URL: 'postgres://"""preview',
+      SIGNING_PEM: 'line one\r\nline two',
+    });
+    expect(said.refusals).toEqual([
+      {
+        gate: 'custody',
+        says: `fly secrets import can't take DATABASE_URL, SIGNING_PEM as staging holds them: a value may hold neither """ nor a carriage return.`,
+      },
+    ]);
+    expect(fly.apps.size).toBe(0);
+  });
+
+  it('hands Fly each value as given, and shows none of what Fly says when the import fails', () => {
+    const lib = app();
+    const fly = new FakeFly();
+    const odd = { DATABASE_URL: 'ends in ""', SIGNING_PEM: '\nstarts on a line of its own' };
+    const env = { FLY_API_TOKEN: fly.token, ...odd };
+    expect(preview(lib.dir, ['12', '--yes'], fly, env).outcome).toBe('done');
+    expect(fly.apps.get('acme-pr-12')!.secrets).toEqual(odd);
+    fly.failImport = true;
+    const said = cli(lib.dir, ['preview', '12', '--yes', '--record', 'file:record.json'], env, fly.runner());
+    expect(said.code).toBe(1);
+    expect(said.out).toContain(
+      "fly secrets import failed: exit 1, and its output isn't shown, as it may hold a secret",
+    );
+    expect(said.out + said.err).not.toContain('ends in');
   });
 
   it('says what Fly answered when it fails, and records no preview', () => {
@@ -231,7 +297,7 @@ describe('marquee preview', () => {
     expect(down.outcome).toBe('done');
     expect(down.steps.map((step) => step.run ?? step.does)).toEqual([
       'fly apps destroy acme-pr-12 --yes',
-      "Mark the preview's Deployment in staging/acme-pr-12 inactive",
+      "Mark the Deployment of #12's preview in staging/acme-pr-12 inactive, as the app is gone",
     ]);
     expect(fly.apps.has('acme-pr-12')).toBe(false);
     expect(deployments(lib.dir).map((each) => each.state)).toEqual(['inactive']);

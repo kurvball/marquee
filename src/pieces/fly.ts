@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Ring, Target } from '../config/types.ts';
-import { type Context, onRecord, runCommand, withheld } from '../context.ts';
+import { type Context, onRecord, runCommand, WITHHELD, withheld } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
 import type { Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
@@ -95,6 +95,8 @@ export function flyRefusals(
   up: boolean,
 ): Refusal[] {
   const refusals: Refusal[] = [];
+  const here = ctx.env.MARQUEE_ENVIRONMENT ?? '';
+  const job = here.toLowerCase();
   for (const { fly: target, app } of previews) {
     if (app.length > 63)
       refusals.push({
@@ -102,13 +104,31 @@ export function flyRefusals(
         says: `${app} is longer than the 63 characters a Fly app's name may hold: shorten \`targets.${target.target}.app\`.`,
       });
   }
+  const ring = ctx.config.rings.find((each) => {
+    const name = each.name.toLowerCase();
+    return job === name || job.startsWith(`${name}/`);
+  });
+  if (ring)
+    refusals.push({
+      gate: 'custody',
+      says: `This job runs in the GitHub environment \`${here}\`, which holds the ${ring.name} ring's Deployments, and GitHub's own Deployment of the job would mark them inactive: keep the previews' secrets in an environment of their own, such as \`previews\`.`,
+    });
   if (up)
-    for (const target of new Set(previews.map((each) => each.fly)))
+    for (const target of new Set(previews.map((each) => each.fly))) {
+      const kept = target.secrets.filter((name) =>
+        WITHHELD.some((each) => each.toUpperCase() === name.toUpperCase()),
+      );
+      if (kept.length > 0)
+        refusals.push({
+          gate: 'custody',
+          says: `\`targets.${target.target}.secrets\` names ${kept.join(', ')}, which Marquee keeps from every command it runs: a preview can't have ${kept.length === 1 ? 'it' : 'them'}.`,
+        });
       if (!existsSync(join(ctx.config.root, target.config)))
         refusals.push({
           gate: 'fly',
           says: `${target.config} isn't there, and Fly builds the \`${target.target}\` target's apps from it: write it, or name another with \`targets.${target.target}.config\`.`,
         });
+    }
   if (!acting) return refusals;
   if (!ctx.env[FLY_TOKEN]) {
     const orgs = [...new Set(previews.map((each) => each.fly.org))].join(', ');
@@ -118,10 +138,9 @@ export function flyRefusals(
     });
   }
   if (!up) return refusals;
-  for (const { fly: target } of previews) {
+  for (const target of new Set(previews.map((each) => each.fly))) {
     if (target.secrets.length === 0) continue;
     const custody = ctx.config.custody.find((each) => each.name === target.custody);
-    const here = ctx.env.MARQUEE_ENVIRONMENT ?? '';
     if (custody?.adapter === 'secret-manager') {
       refusals.push({
         gate: 'plan-mode',
@@ -145,6 +164,12 @@ export function flyRefusals(
         gate: 'custody',
         says: `${target.custody} holds no ${missing.join(', ')}, which the \`${target.target}\` target's apps need.`,
       });
+    const odd = target.secrets.filter((name) => /"""|\r/.test(secrets[name] || ctx.env[name] || ''));
+    if (odd.length > 0)
+      refusals.push({
+        gate: 'custody',
+        says: `fly secrets import can't take ${odd.join(', ')} as ${target.custody} holds ${odd.length === 1 ? 'it' : 'them'}: a value may hold neither """ nor a carriage return.`,
+      });
   }
   return refusals;
 }
@@ -163,8 +188,11 @@ function flyStep(
     ...extra,
     act: () => {
       const ran = fly(ctx, args, input?.());
-      if (ran.status !== 0) throw new Error(`fly ${args.slice(0, 2).join(' ')} failed: ${tailOf(ran)}`);
-      return undefined;
+      if (ran.status === 0) return undefined;
+      const said = input
+        ? `exit ${ran.status}, and its output isn't shown, as it may hold a secret`
+        : tailOf(ran);
+      throw new Error(`fly ${args.slice(0, 2).join(' ')} failed: ${said}`);
     },
   };
 }
@@ -173,13 +201,7 @@ const UNKNOWN = "Marquee can't ask Fly which apps are there without FLY_API_TOKE
 
 function secretsInput(ctx: Context, target: Fly): string {
   const secrets = secretsOf(ctx);
-  return target.secrets
-    .map((name) => {
-      const value = secrets[name] || ctx.env[name] || '';
-      if (value.includes('"""')) throw new Error(`${name} holds """, which fly secrets import can't take.`);
-      return value.includes('\n') ? `${name}="""${value}"""` : `${name}=${value}`;
-    })
-    .join('\n');
+  return target.secrets.map((name) => `${name}="""${secrets[name] || ctx.env[name] || ''}"""`).join('\n');
 }
 
 export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number, commit: string): Step[] {
@@ -203,6 +225,9 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
         () => secretsInput(ctx, target),
       ),
     );
+  const live = livePreviews(ctx, preview);
+  if (live.length > 0)
+    steps.push(inactiveStep(ctx, preview, live, pull, 'before the app changes', 'replaced'));
   steps.push(
     flyStep(ctx, `Deploy ${commit.slice(0, 12)} to ${app}, built by Fly from ${target.config}`, [
       'deploy',
@@ -239,7 +264,7 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
     call: onRecord(
       ctx,
       `gh api repos/${ctx.repository ?? '<repository>'}/deployments`,
-      `a transient Deployment, task ${PREVIEW_TASK}`,
+      `a Deployment, task ${PREVIEW_TASK}`,
     ),
     act: () => {
       const made = ctx.record.createDeployment({
@@ -249,13 +274,36 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
         payload: { pull, app, address, target: target.target },
         description: `#${pull}'s preview`,
         production: false,
-        transient: true,
       });
       ctx.record.setDeploymentState(made.id, 'success', `#${pull}'s preview`, address);
       return `Deployment ${made.id}.`;
     },
   });
   return steps;
+}
+
+function inactiveStep(
+  ctx: Context,
+  preview: Preview,
+  live: readonly Deployment[],
+  pull: number,
+  why: string,
+  what: string,
+): Step {
+  return {
+    piece: 'previews',
+    does: `Mark ${live.length === 1 ? 'the Deployment' : `${live.length} Deployments`} of #${pull}'s preview in ${preview.environment} inactive, ${why}`,
+    call: onRecord(
+      ctx,
+      `gh api repos/${ctx.repository ?? '<repository>'}/deployments/${live[0]!.id}/statuses`,
+      live.map((each) => `Deployment ${each.id}`).join(', '),
+    ),
+    act: () => {
+      for (const each of live)
+        ctx.record.setDeploymentState(each.id, 'inactive', `#${pull}'s preview, ${what}`);
+      return undefined;
+    },
+  };
 }
 
 export const livePreviews = (ctx: Context, preview: Preview): Deployment[] =>
@@ -275,20 +323,6 @@ export function downSteps(ctx: Context, preview: Preview, apps: Apps, pull: numb
     ),
   ];
   const live = livePreviews(ctx, preview);
-  if (live.length > 0)
-    steps.push({
-      piece: 'previews',
-      does: `Mark ${live.length === 1 ? "the preview's Deployment" : `${live.length} Deployments`} in ${preview.environment} inactive`,
-      call: onRecord(
-        ctx,
-        `gh api repos/${ctx.repository ?? '<repository>'}/deployments/${live[0]!.id}/statuses`,
-        live.map((each) => `Deployment ${each.id}`).join(', '),
-      ),
-      act: () => {
-        for (const each of live)
-          ctx.record.setDeploymentState(each.id, 'inactive', `#${pull}'s preview, taken down`);
-        return undefined;
-      },
-    });
+  if (live.length > 0) steps.push(inactiveStep(ctx, preview, live, pull, 'as the app is gone', 'taken down'));
   return steps;
 }

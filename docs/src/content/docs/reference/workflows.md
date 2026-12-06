@@ -363,7 +363,8 @@ Installs `flyctl`, then runs `marquee preview <number> --yes` on each push to a 
 `environment`, and sets `MARQUEE_ENVIRONMENT` to it and `MARQUEE_SECRETS` to the job's secrets, so the preview target's
 custody can give the app its secrets. Runs for one pull request share the concurrency group
 `marquee-preview-<repository>-<number>`, so a take-down waits for the preview that is going up. It skips a pull
-request from a fork. See [Preview each pull request](/guides/preview-each-pull-request/).
+request from a fork or from Dependabot, which runs with no secrets. See
+[Preview each pull request](/guides/preview-each-pull-request/).
 
 Call it on `pull_request` with the types `opened`, `synchronize`, `reopened` and `closed`.
 
@@ -388,6 +389,6 @@ jobs:
     permissions: { contents: read, deployments: write, pull-requests: read }
     uses: kurvball/marquee/.github/workflows/marquee-preview.yml@<sha> # v1.1.0
     with:
-      environment: staging
+      environment: previews
     secrets: inherit
 ```

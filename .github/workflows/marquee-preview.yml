@@ -43,7 +43,7 @@ concurrency:
 jobs:
   preview:
     name: ${{ github.event.action == 'closed' && 'Take the preview down' || 'Bring the preview up' }}
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     permissions:

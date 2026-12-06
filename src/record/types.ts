@@ -36,7 +36,6 @@ export interface NewDeployment {
   readonly payload: JsonObject;
   readonly description: string;
   readonly production: boolean;
-  readonly transient?: boolean;
 }
 
 export interface NewRelease {

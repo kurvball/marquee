@@ -11,21 +11,38 @@ export interface FakeApp {
 const FAILED = (says: string): Ran => ({ status: 1, stdout: '', stderr: `Error: ${says}` });
 const DONE = (stdout = ''): Ran => ({ status: 0, stdout, stderr: '' });
 
+const TRIPLE = '"""';
+
+function unquoted(value: string): string {
+  for (const quote of ['"', "'"])
+    if (value.length >= 2 && value.startsWith(quote) && value.endsWith(quote)) return value.slice(1, -1);
+  const at = value.indexOf('#');
+  return at === -1 ? value : value.slice(0, at).trimEnd();
+}
+
 function secretsFrom(input: string): Record<string, string> {
   const found: Record<string, string> = {};
-  const lines = input.split('\n');
+  const lines = input.split('\n').map((line) => line.replace(/\r$/, ''));
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!;
+    if (line.startsWith('#') || line.trim() === '') continue;
     const at = line.indexOf('=');
-    if (at < 1) continue;
-    const name = line.slice(0, at);
-    let value = line.slice(at + 1);
-    if (value.startsWith('"""')) {
-      value = value.slice(3);
-      while (!value.endsWith('"""') && i + 1 < lines.length) value += `\n${lines[(i += 1)]!}`;
-      value = value.slice(0, -3);
+    if (at === -1) throw new Error(`Secrets must be provided as NAME=VALUE pairs (${line} is invalid)`);
+    const name = line.slice(0, at).trim();
+    const value = line.slice(at + 1).replace(/^[ \t]+/, '');
+    if (!value.startsWith(TRIPLE)) {
+      found[name] = unquoted(value);
+      continue;
     }
-    found[name] = value;
+    if (value.length >= 6 && value.endsWith(TRIPLE)) {
+      found[name] = value.slice(3, -3);
+      continue;
+    }
+    let held = `${value.slice(3)}\n`;
+    for (i += 1; i < lines.length && !lines[i]!.endsWith(TRIPLE); i += 1) held += `${lines[i]!}\n`;
+    if (i === lines.length)
+      throw new Error(`Secret ${name} starts a multiline value with """ that is never closed`);
+    found[name] = held + lines[i]!.slice(0, -3);
   }
   return found;
 }
@@ -35,6 +52,7 @@ export class FakeFly {
   readonly calls: string[][] = [];
   readonly leaked: string[] = [];
   failDeploy = false;
+  failImport = false;
 
   readonly token = 'fly-test-token';
 
@@ -90,7 +108,13 @@ export class FakeFly {
     if (group === 'secrets' && verb === 'import') {
       const app = this.apps.get(flag('--app')!);
       if (!app) return FAILED(`Could not find App "${flag('--app')}"`);
-      Object.assign(app.secrets, secretsFrom(input));
+      if (this.failImport)
+        return FAILED(`Secrets must be provided as NAME=VALUE pairs (${input} is invalid)`);
+      try {
+        Object.assign(app.secrets, secretsFrom(input));
+      } catch (error) {
+        return FAILED(`Failed to parse secrets from stdin: ${(error as Error).message}`);
+      }
       return DONE('Secrets are staged for the first deployment\n');
     }
     if (group === 'deploy') {
