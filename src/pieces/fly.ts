@@ -1,5 +1,5 @@
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import type { Ring, Target } from '../config/types.ts';
 import { type Context, onRecord, runCommand, WITHHELD, withheld } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
@@ -181,16 +181,23 @@ export function flyRefusals(
   return refusals;
 }
 
-function folderRefusals(ctx: Context, target: Fly, folder: string): Refusal[] {
+const folderThere = (ctx: Context, folder: string): boolean => {
   const path = join(ctx.config.root, folder);
-  if (!existsSync(path) || !statSync(path).isDirectory())
+  return existsSync(path) && statSync(path).isDirectory();
+};
+
+function folderRefusals(ctx: Context, target: Fly, folder: string): Refusal[] {
+  if (!folderThere(ctx, folder)) return [];
+  const real = realpathSync(join(ctx.config.root, folder));
+  const into = join(realpathSync(ctx.config.root), '.marquee');
+  if (into === real || into.startsWith(`${real}${sep}`))
     return [
       {
         gate: 'fly',
-        says: `${folder} isn't there, and the \`${target.target}\` target's previews serve it: put the folder there first, such as Rehearse's static copy of its stage (marquee-preview.yml's \`artifact\` input downloads it).`,
+        says: `\`targets.${target.target}.folder\` is ${folder}, which holds .marquee/, where Marquee writes the copy it deploys: name a folder inside it.`,
       },
     ];
-  if (!existsSync(join(path, 'index.html')))
+  if (!existsSync(join(real, 'index.html')))
     return [
       {
         gate: 'fly',
@@ -233,6 +240,14 @@ function secretsInput(ctx: Context, target: Fly): string {
 
 export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number, commit: string): Step[] {
   const { fly: target, app, address } = preview;
+  if (target.folder !== null && !folderThere(ctx, target.folder))
+    return [
+      {
+        piece: 'previews',
+        does: `Bring ${app} up as #${pull}'s preview of ${target.folder}`,
+        skip: `${target.folder} isn't there, so ${app} stays as it was: put the folder there first, such as Rehearse's static copy of its stage, which marquee-preview.yml's \`artifact\` input downloads`,
+      },
+    ];
   const there = apps.known && apps.names.has(app);
   const steps: Step[] = [
     flyStep(

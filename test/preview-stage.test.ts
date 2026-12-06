@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeFly } from './fly.ts';
@@ -84,6 +84,7 @@ describe("a folder's preview on Fly, such as Rehearse's stage", () => {
   it('writes the folder, the server and its Fly config, deploys them, and records the preview', () => {
     const lib = app();
     symlinkSync('/etc/hostname', join(lib.dir, 'stage', 'host'));
+    writeFileSync(join(lib.dir, 'stage', '.env'), 'TOKEN=hidden\n');
     const fly = new FakeFly();
     const said = preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
     expect(said.outcome).toBe('done');
@@ -92,11 +93,16 @@ describe("a folder's preview on Fly, such as Rehearse's stage", () => {
     const site = join(lib.dir, '.marquee', 'site', 'acme-stage-12');
     expect(readFileSync(join(site, 'site', 'index.html'), 'utf8')).toContain('<h1>Stage</h1>');
     expect(readFileSync(join(site, 'site', 'data', 'index.json'), 'utf8')).toBe('{"scenarios":[]}\n');
-    expect(existsSync(join(site, 'site', 'host'))).toBe(false);
+    expect([existsSync(join(site, 'site', 'host')), existsSync(join(site, 'site', '.env'))]).toEqual([
+      false,
+      false,
+    ]);
     expect(readFileSync(join(site, 'static.mts'), 'utf8')).toBe(
       readFileSync(join(import.meta.dirname, '..', 'src', 'relay', 'static.ts'), 'utf8'),
     );
-    expect(readFileSync(join(site, 'Dockerfile'), 'utf8')).toContain('CMD ["node", "/srv/static.mts"]');
+    const docker = readFileSync(join(site, 'Dockerfile'), 'utf8');
+    expect(docker).toContain('COPY --chown=node:node site /srv/site');
+    expect(docker).toContain('CMD ["node", "/srv/static.mts"]');
     const toml = readFileSync(join(site, 'fly.toml'), 'utf8');
     expect(toml).toContain("app = 'acme-stage-12'");
     expect(toml).toContain("path = '/'");
@@ -119,15 +125,19 @@ describe("a folder's preview on Fly, such as Rehearse's stage", () => {
     expect(deployments(lib.dir).map((each) => each.state)).toEqual(['inactive', 'inactive']);
   });
 
-  it('refuses a folder that is not there, or holds no page to open on, and plans the way down without it', () => {
+  it('skips a folder that is not there, and still brings the app up', () => {
     const lib = app(CONFIG.replace('folder: stage', 'folder: rehearse-stage'));
-    expect(preview(lib.dir, ['12'], new FakeFly()).refusals).toEqual([
-      {
-        gate: 'fly',
-        says: "rehearse-stage isn't there, and the `stage` target's previews serve it: put the folder there first, such as Rehearse's static copy of its stage (marquee-preview.yml's `artifact` input downloads it).",
-      },
-    ]);
-    expect(preview(lib.dir, ['12', '--down'], new FakeFly()).refusals).toEqual([]);
+    const fly = new FakeFly();
+    const said = preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
+    expect(said.outcome).toBe('done');
+    expect(said.steps.find((step) => step.does.includes('acme-stage-12'))).toMatchObject({
+      does: "Bring acme-stage-12 up as #12's preview of rehearse-stage",
+      skipped: true,
+    });
+    expect([fly.apps.has('acme-pr-12'), fly.apps.has('acme-stage-12')]).toEqual([true, false]);
+  });
+
+  it('refuses a folder with no page to open on, or one that holds .marquee, and plans the way down anyway', () => {
     const bare = app(CONFIG.replace('folder: stage', 'folder: stage/data'));
     expect(preview(bare.dir, ['12'], new FakeFly()).refusals).toEqual([
       {
@@ -135,6 +145,30 @@ describe("a folder's preview on Fly, such as Rehearse's stage", () => {
         says: "stage/data holds no index.html, the page each of the `stage` target's previews opens on.",
       },
     ]);
+    expect(preview(bare.dir, ['12', '--down'], new FakeFly()).refusals).toEqual([]);
+    const whole = app(CONFIG.replace('folder: stage', "folder: '.'"));
+    expect(preview(whole.dir, ['12'], new FakeFly()).refusals).toEqual([
+      {
+        gate: 'fly',
+        says: '`targets.stage.folder` is ., which holds .marquee/, where Marquee writes the copy it deploys: name a folder inside it.',
+      },
+    ]);
+  });
+
+  it('deploys a folder that is a symbolic link, and plans no bar without answers', () => {
+    const lib = app(CONFIG.replace('folder: stage, answers: acme-answers', 'folder: linked'));
+    symlinkSync(join(lib.dir, 'stage'), join(lib.dir, 'linked'));
+    const fly = new FakeFly();
+    const said = preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
+    expect(said.outcome).toBe('done');
+    const deploy = said.steps.find((step) => step.run?.startsWith('fly deploy .marquee/site/acme-stage-12'))!;
+    expect(deploy.does).toBe(
+      "Deploy linked to acme-stage-12 as #12's preview, served by Marquee's static server",
+    );
+    expect(deploy.run).not.toContain('MARQUEE_ANSWERS');
+    expect(
+      readFileSync(join(lib.dir, '.marquee', 'site', 'acme-stage-12', 'site', 'index.html'), 'utf8'),
+    ).toContain('<h1>Stage</h1>');
   });
 
   it('takes no config or secrets beside a folder', () => {

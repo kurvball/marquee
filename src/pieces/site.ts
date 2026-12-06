@@ -1,5 +1,14 @@
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function shipped(name: string): { readonly path: string; readonly file: string } {
@@ -46,9 +55,10 @@ export function writeSite(root: string, folder: string, app: string): void {
   const into = join(root, siteFolder(app));
   rmSync(into, { recursive: true, force: true });
   mkdirSync(into, { recursive: true });
-  cpSync(join(root, folder), join(into, 'site'), {
+  const from = realpathSync(join(root, folder));
+  cpSync(from, join(into, 'site'), {
     recursive: true,
-    filter: (path) => !lstatSync(path).isSymbolicLink(),
+    filter: (path) => path === from || (!lstatSync(path).isSymbolicLink() && !basename(path).startsWith('.')),
   });
   const { path, file } = shipped('static');
   copyFileSync(path, join(into, file));
@@ -58,7 +68,7 @@ export function writeSite(root: string, folder: string, app: string): void {
       'FROM node:24-alpine',
       'WORKDIR /srv',
       `COPY ${file} /srv/${file}`,
-      'COPY site /srv/site',
+      'COPY --chown=node:node site /srv/site',
       'USER node',
       'ENV PORT=8080 MARQUEE_SITE=/srv/site',
       `CMD ["node", "/srv/${file}"]`,

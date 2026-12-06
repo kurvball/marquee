@@ -226,13 +226,14 @@ serves a folder like it at an address of its own, each pull request's, with the 
 
 For each push, `marquee preview` copies the folder into `.marquee/site/acme-stage-12/`, with a Dockerfile, a `fly.toml`
 and Marquee's static server, and deploys that to `acme-stage-12`, which it makes and takes down as it does the app's.
-The server serves the folder's files as they are, sends `/data` to `/data/`, answers nothing outside the folder, and
-puts the answers bar's script at the end of each HTML page. It copies no symbolic link. A folder target takes no
-`config` and no `secrets`: what it serves is public.
+It copies no symbolic link inside the folder, and no file or folder whose name starts with a dot. The server serves
+the folder's files as they are, sends `/data` to `/data/`, answers nothing outside the folder, and puts the answers
+bar's script before the end of each HTML page. A folder target takes no `config` and no `secrets`: what it serves is
+public.
 
-When Rehearse wrote no copy, the artifact isn't there to download, and the preview job fails before Marquee runs. When
-the folder isn't there, or holds no `index.html`, `marquee preview` refuses: the earlier stage stays up, with its
-Deployment, until a push brings a copy.
+When Rehearse wrote no copy, the download finds no artifact and the job goes on: `marquee preview` skips the stage,
+which stays as it was, and brings the app's preview up. It refuses a folder that holds no `index.html`, the page Fly's
+health check opens, and one that holds `.marquee/`, such as `.`.
 
 ## What it leaves behind
 

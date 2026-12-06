@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -20,6 +20,8 @@ function site(): string {
   writeFileSync(join(root, 'index.html'), '<html><body><h1>Stage</h1></body></html>');
   writeFileSync(join(root, 'data', 'index.html'), '<p>No body here</p>');
   writeFileSync(join(root, 'data', 'index.json'), '{"ok":true}');
+  writeFileSync(join(root, 'data', 'shot.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  writeFileSync(join(root, '.env'), 'TOKEN=hidden');
   writeFileSync(join(around, 'outside.txt'), 'not the site');
   symlinkSync(join(around, 'outside.txt'), join(root, 'data', 'outside.txt'));
   return root;
@@ -48,6 +50,8 @@ describe("a folder's preview, served by Marquee's static server", () => {
     expect(fileFor(root, '/gone.html')).toBeNull();
     expect(fileFor(root, '/%E0%A4%A')).toBeNull();
     expect(fileFor(join(root, 'gone'), '/')).toBeNull();
+    expect(fileFor(root, '/.env')).toBeNull();
+    expect(fileFor(root, '/index.html/')).toBeNull();
   });
 
   it('puts the answers bar in each page, before the body ends or at its end', () => {
@@ -58,6 +62,9 @@ describe("a folder's preview, served by Marquee's static server", () => {
       '<p>x</p><script src="https://a.dev/&quot;>&lt;b>" defer></script>',
     );
     expect(withBar('<p>x</p>', undefined)).toBe('<p>x</p>');
+    expect(withBar(`<body>${'İ'.repeat(8)}</body ></html>`, bar)).toBe(
+      `<body>${'İ'.repeat(8)}<script src="${bar}" defer></script></body ></html>`,
+    );
   });
 
   it('answers GET and HEAD with the type and the bar, sends a folder to its slash, and 404 or 405 otherwise', async () => {
@@ -77,5 +84,20 @@ describe("a folder's preview, served by Marquee's static server", () => {
     expect((await fetch(`${at}/gone`)).status).toBe(404);
     expect((await fetch(`${at}/data/outside.txt`)).status).toBe(404);
     expect((await fetch(`${at}/`, { method: 'POST' })).status).toBe(405);
+    const svg = await fetch(`${at}/data/shot.svg`);
+    expect([svg.headers.get('content-type'), svg.headers.get('content-security-policy')]).toEqual([
+      'image/svg+xml',
+      'sandbox',
+    ]);
+  });
+
+  it('keeps answering after a file it cannot read', async () => {
+    const root = site();
+    writeFileSync(join(root, 'data', 'locked.json'), '{}');
+    chmodSync(join(root, 'data', 'locked.json'), 0o000);
+    const at = await started(root);
+    expect((await fetch(`${at}/data/locked.json`)).status).toBe(500);
+    expect((await fetch(`${at}/data/locked.json`, { method: 'HEAD' })).status).toBe(500);
+    expect((await fetch(`${at}/`)).status).toBe(200);
   });
 });
