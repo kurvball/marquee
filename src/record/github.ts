@@ -358,7 +358,7 @@ export class GitHubRecord implements RecordStore {
         auto_merge: false,
         required_contexts: [],
         production_environment: deployment.production,
-        transient_environment: false,
+        transient_environment: deployment.transient === true,
       },
     }) as ApiDeployment | null;
     if (!made || typeof made.id !== 'number') {
@@ -379,11 +379,11 @@ export class GitHubRecord implements RecordStore {
     };
   }
 
-  setDeploymentState(id: string, state: DeploymentState, description: string): void {
+  setDeploymentState(id: string, state: DeploymentState, description: string, url?: string): void {
     this.found.clear();
     this.api(`repos/${this.repository}/deployments/${id}/statuses`, {
       method: 'POST',
-      body: { state, description, auto_inactive: true },
+      body: { state, description, auto_inactive: true, ...(url !== undefined && { environment_url: url }) },
     });
   }
 }

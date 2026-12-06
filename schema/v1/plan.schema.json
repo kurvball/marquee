@@ -14,7 +14,7 @@
     },
     "command": {
       "type": "string",
-      "description": "The command that planned: `init`, `plan`, `promote`, `rollback`, `build`, `version`, `release`, `docs`, `hotfix` or `report`."
+      "description": "The command that planned: `init`, `plan`, `promote`, `rollback`, `build`, `version`, `release`, `docs`, `hotfix`, `report` or `preview`."
     },
     "ok": {
       "type": "boolean",
@@ -143,6 +143,45 @@
               "note": {
                 "type": "string",
                 "description": "What to know or do about it."
+              }
+            }
+          }
+        },
+        "pull": {
+          "type": "integer",
+          "description": "For preview: the pull request.",
+          "x-added-in": "unreleased"
+        },
+        "commit": {
+          "type": "string",
+          "description": "For preview: the commit it deploys, this checkout's HEAD.",
+          "x-added-in": "unreleased"
+        },
+        "previews": {
+          "type": "array",
+          "description": "For preview: each of the pull request's previews.",
+          "x-added-in": "unreleased",
+          "items": {
+            "type": "object",
+            "description": "One preview, from one `fly` target.",
+            "additionalProperties": false,
+            "required": ["target", "app", "address", "environment"],
+            "properties": {
+              "target": {
+                "type": "string",
+                "description": "The target, from `targets`."
+              },
+              "app": {
+                "type": "string",
+                "description": "The Fly app."
+              },
+              "address": {
+                "type": "string",
+                "description": "Where it is served: `https://<app>.fly.dev/`."
+              },
+              "environment": {
+                "type": "string",
+                "description": "The GitHub environment its Deployment uses: `<ring>/<app>`."
               }
             }
           }

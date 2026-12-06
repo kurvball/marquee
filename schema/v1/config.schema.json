@@ -792,6 +792,51 @@
               "description": "The address the feed is served at."
             }
           }
+        },
+        {
+          "type": "object",
+          "description": "Fly.io apps, one per pull request: the preview of a change at its own address, made by `marquee preview` for the ring that names the target in `previews`, and taken down when the pull request closes.",
+          "x-added-in": "unreleased",
+          "additionalProperties": false,
+          "required": ["adapter", "org", "app"],
+          "properties": {
+            "adapter": {
+              "const": "fly",
+              "description": "`fly`."
+            },
+            "org": {
+              "type": "string",
+              "description": "The Fly organization that holds the preview apps, by its slug.",
+              "minLength": 1
+            },
+            "app": {
+              "type": "string",
+              "description": "The name of each pull request's app, with `{number}` filled in, such as `acme-pr-{number}`. Its address is `https://<app>.fly.dev/`.",
+              "pattern": "^[a-z][a-z0-9-]*\\{number\\}[a-z0-9-]*$"
+            },
+            "config": {
+              "type": "string",
+              "description": "The app's `fly.toml`, relative to `marquee.yaml`. Fly builds the image it names, on Fly's own builders.",
+              "default": "fly.toml",
+              "minLength": 1
+            },
+            "custody": {
+              "type": "string",
+              "description": "The custody, from `custody`, that holds the secrets each preview app is given.",
+              "minLength": 1
+            },
+            "secrets": {
+              "type": "array",
+              "description": "The names of the secrets each preview app is given from `custody` before it deploys. Marquee reads names only, and prints no value.",
+              "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "uniqueItems": true
+            },
+            "smoke": {
+              "type": "string",
+              "description": "A smoke command for the preview once it deploys, with `{url}` filled in.",
+              "minLength": 1
+            }
+          }
         }
       ]
     },
@@ -875,6 +920,19 @@
           "type": "string",
           "description": "The configuration file this ring deploys with; its commit is recorded on each Deployment.",
           "minLength": 1
+        },
+        "previews": {
+          "description": "The `fly` targets, from `targets`, that preview each pull request on this ring, as one name or a list. One ring at most has previews, usually the one before production.",
+          "x-added-in": "unreleased",
+          "anyOf": [
+            { "type": "string", "minLength": 1 },
+            {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          ]
         }
       }
     },

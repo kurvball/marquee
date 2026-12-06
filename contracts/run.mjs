@@ -126,6 +126,44 @@ write(
   }),
 );
 
+if (args[0] === 'preview') {
+  write(
+    'fly.toml',
+    "primary_region = 'yyz'\n\n[http_service]\n  internal_port = 8080\n  auto_stop_machines = 'stop'\n",
+  );
+  write(
+    'marquee.preview.yaml',
+    [
+      'targets:',
+      "  previews: { adapter: fly, org: acme, app: 'acme-lib-pr-{number}', smoke: 'curl -fsS {url}' }",
+      'rings:',
+      '  staging: { previews: previews }',
+      '  production: { after: staging }',
+      '',
+    ].join('\n'),
+  );
+  write(
+    'record.json',
+    json({
+      v: 1,
+      repository: 'acme/lib',
+      releases: [],
+      deployments: [],
+      pulls: [
+        {
+          number: 7,
+          title: 'Export the board',
+          state: 'open',
+          base: 'main',
+          head: 'export',
+          mergeCommit: null,
+          labels: [],
+        },
+      ],
+    }),
+  );
+}
+
 const ran = spawnSync(process.execPath, [cli, ...args], { cwd: repo, env, encoding: 'utf8' });
 const places = [...new Set([repo, realpathSync(repo)])];
 const tidy = (text) => places.reduce((all, place) => all.replaceAll(place, '<repo>'), text);

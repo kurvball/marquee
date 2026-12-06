@@ -150,6 +150,7 @@ function ringOf(name: string, raw: Raw): Ring {
         } satisfies RingDesktop)
       : null,
     input: str(raw.input),
+    previews: typeof raw.previews === 'string' ? [raw.previews] : strs(raw.previews),
   };
 }
 
@@ -246,6 +247,7 @@ function crossProblems(config: Config): string[] {
         problems.push(`\`${at}.gates\` names \`${name}\`, whose \`at\` lacks \`ring\`.`);
     }
     adapterOf(each.servers, ['cloud-run'], `${at}.servers`);
+    for (const name of each.previews) adapterOf(name, ['fly'], `${at}.previews`);
     adapterOf(each.database, ['postgres'], `${at}.database`);
     if (each.desktop) {
       const found = unit.get(each.desktop.unit);
@@ -264,6 +266,21 @@ function crossProblems(config: Config): string[] {
       );
     }
   });
+  const previewing = config.rings.filter((each) => each.previews.length > 0);
+  if (previewing.length > 1)
+    problems.push(
+      `\`rings.${previewing[1]!.name}.previews\` previews pull requests, and so does \`rings.${previewing[0]!.name}\`: one ring at most has previews.`,
+    );
+  for (const each of config.targets.filter((one) => one.adapter === 'fly')) {
+    const secrets = Array.isArray(each.options.secrets) ? each.options.secrets : [];
+    const named = typeof each.options.custody === 'string' ? each.options.custody : null;
+    if (secrets.length > 0 && named === null)
+      problems.push(
+        `\`targets.${each.name}.secrets\` names secrets, and the target names no \`custody\` to take them from.`,
+      );
+    if (named !== null && !custody.has(named))
+      problems.push(`\`targets.${each.name}.custody\` names \`${named}\`, which \`custody\` doesn't hold.`);
+  }
   for (const each of config.gates) {
     for (const name of each.rings ?? []) {
       if (!ring.has(name))

@@ -26,6 +26,7 @@ export interface Deployment {
   readonly createdAt: string;
   readonly creator: string | null;
   readonly state: DeploymentState;
+  readonly url?: string;
 }
 
 export interface NewDeployment {
@@ -35,6 +36,7 @@ export interface NewDeployment {
   readonly payload: JsonObject;
   readonly description: string;
   readonly production: boolean;
+  readonly transient?: boolean;
 }
 
 export interface NewRelease {
@@ -89,7 +91,7 @@ export interface RecordStore {
   editPullRequest(number: number, pull: { readonly title: string; readonly body: string }): void;
   deployments(environment: string): readonly Deployment[];
   createDeployment(deployment: NewDeployment): Deployment;
-  setDeploymentState(id: string, state: DeploymentState, description: string): void;
+  setDeploymentState(id: string, state: DeploymentState, description: string, url?: string): void;
 }
 
 export const isLive = (deployment: Deployment): boolean => deployment.state === 'success';

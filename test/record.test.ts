@@ -224,6 +224,34 @@ describe('the GitHub record', () => {
     ]);
   });
 
+  it("marks a preview's Deployment transient, and gives its status the preview's address", () => {
+    const calls: string[] = [];
+    const record = new GitHubRecord(
+      'acme/app',
+      recorded(
+        {
+          'POST repos/acme/app/deployments': { id: 4, created_at: 'c', creator: null },
+          'POST repos/acme/app/deployments/4/statuses': { state: 'success' },
+        },
+        calls,
+      ),
+    );
+    const made = record.createDeployment({
+      environment: 'staging/acme-pr-12',
+      ref: 'abc123',
+      task: 'marquee:preview',
+      payload: { pull: 12 },
+      description: "#12's preview",
+      production: false,
+      transient: true,
+    });
+    record.setDeploymentState(made.id, 'success', "#12's preview", 'https://acme-pr-12.fly.dev/');
+    expect(calls[0]).toContain('"production_environment":false,"transient_environment":true}');
+    expect(calls[1]).toBe(
+      `POST repos/acme/app/deployments/4/statuses {"state":"success","description":"#12's preview","auto_inactive":true,"environment_url":"https://acme-pr-12.fly.dev/"}`,
+    );
+  });
+
   it('says what failed when gh fails', () => {
     const record = new GitHubRecord('acme/lib', () => ({
       status: 1,

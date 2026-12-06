@@ -127,6 +127,8 @@ export const WITHHELD: readonly string[] = [
   'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
   'ACTIONS_ID_TOKEN_REQUEST_URL',
   'MARQUEE_SECRETS',
+  'FLY_API_TOKEN',
+  'FLY_ACCESS_TOKEN',
   'NPM_CONFIG_USERCONFIG',
   'npm_config_userconfig',
 ];

@@ -214,11 +214,11 @@ export class FileRecord implements RecordStore {
     return made;
   }
 
-  setDeploymentState(id: string, state: DeploymentState, _description: string): void {
+  setDeploymentState(id: string, state: DeploymentState, _description: string, url?: string): void {
     const found = this.data.deployments.find((deployment) => deployment.id === id);
     if (!found) throw new MarqueeError('failed', `The file record holds no Deployment ${id}.`);
     this.data.deployments = this.data.deployments.map((deployment) => {
-      if (deployment.id === id) return { ...deployment, state };
+      if (deployment.id === id) return { ...deployment, state, ...(url !== undefined && { url }) };
       if (
         state === 'success' &&
         deployment.environment === found.environment &&

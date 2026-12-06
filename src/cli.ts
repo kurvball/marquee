@@ -6,6 +6,7 @@ import { check, checkJson, checkOk, checkText, reservedOf } from './commands/che
 import { docsPlan } from './commands/docs.ts';
 import { forwardPlan, hotfixPlan } from './commands/hotfix.ts';
 import { initPlan } from './commands/init.ts';
+import { previewPlan } from './commands/preview.ts';
 import { rollbackPlan } from './commands/rollback.ts';
 import { reportPlan } from './commands/report.ts';
 import { serve } from './commands/mcp.ts';
@@ -57,6 +58,7 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
   promote: ['yes'],
   rollback: ['yes'],
   build: ['yes'],
+  preview: ['yes', 'down'],
 };
 const MOMENTS: readonly string[] = ['pr', 'release', 'hotfix', 'ring'];
 
@@ -169,7 +171,7 @@ function dispatch(argv: readonly string[], io: Io): number {
       false,
     );
   }
-  if (args.positional.length > 0 && !['promote', 'rollback', 'build'].includes(command)) {
+  if (args.positional.length > 0 && !['promote', 'rollback', 'build', 'preview'].includes(command)) {
     throw new MarqueeError('usage', `marquee ${command} takes no arguments.`);
   }
   if (command === 'check') {
@@ -261,6 +263,16 @@ function dispatch(argv: readonly string[], io: Io): number {
       }),
       true,
     );
+  }
+  if (command === 'preview') {
+    const [said, ...extra] = args.positional;
+    const pull = said === undefined ? NaN : Number(said.replace(/^#/, ''));
+    if (extra.length > 0 || !Number.isInteger(pull) || pull < 1)
+      throw new MarqueeError(
+        'usage',
+        'marquee preview takes one pull request number: marquee preview <n> [--down].',
+      );
+    return carry(previewPlan(ctx(), { pull, down: args.flags.has('down'), acting: yes }), true);
   }
   if (command === 'hotfix') {
     const list = (name: string): string[] => (args.values.get(name) ?? '').split(',').filter(Boolean);
