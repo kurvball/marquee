@@ -93,7 +93,9 @@ describe('answers from the preview', () => {
       'CMD ["node", "/relay/answers.mts"]',
     );
     const planned = cli(lib.dir, ['preview', '12', '--record', 'file:record.json'], ENV(fly), fly.runner());
-    expect(planned.out).toContain(`acme-answers runs Marquee ${VERSION}'s answers relay already.`);
+    expect(planned.out).toContain(
+      `acme-answers runs Marquee ${VERSION}'s answers relay already, for these previews.`,
+    );
     const again = preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
     expect(again.steps.filter((step) => / acme-answers( |$)/.test(step.run ?? ''))).toEqual([]);
     expect(relay.deploys).toHaveLength(1);
@@ -108,6 +110,17 @@ describe('answers from the preview', () => {
       skipped: true,
     });
     expect(fly.apps.get('acme-answers')!.serves).toBe(VERSION);
+  });
+
+  it('deploys the relay again when the previews it serves change', () => {
+    const lib = app();
+    const fly = new FakeFly();
+    preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
+    const relay = fly.apps.get('acme-answers')!;
+    relay.config = 'another';
+    preview(lib.dir, ['12', '--yes'], fly, ENV(fly));
+    expect(relay.deploys).toHaveLength(2);
+    expect(relay.config).not.toBe('another');
   });
 
   it('refuses to act when the relay would have no token to write with', () => {

@@ -2,11 +2,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validatorFor } from '../src/config/schema.ts';
-import { answersIn, commentOf, MARKER, previewOf, relay } from '../src/relay/answers.ts';
+import { answersIn, commentOf, configOf, MARKER, previewOf, relay } from '../src/relay/answers.ts';
 
 interface FakeComment {
   id: number;
   body: string;
+  user: { login: string };
 }
 
 class FakeGitHub {
@@ -14,6 +15,7 @@ class FakeGitHub {
   readonly comments: FakeComment[] = [];
   state = 'open';
   deployed: string | null = 'd'.repeat(40);
+  userFails = false;
   tokens: string[] = [];
   server: Server | null = null;
 
@@ -31,13 +33,19 @@ class FakeGitHub {
         };
         const path = url.pathname.replace('/repos/acme/app', '');
         if (req.method === 'GET' && path === '/pulls/12')
-          return reply(200, { number: 12, state: this.state, head: { sha: 'h'.repeat(40) } });
+          return reply(200, { number: 12, state: this.state, head: { sha: 'e'.repeat(40) } });
+        if (req.method === 'GET' && path === '/user')
+          return this.userFails ? reply(500, { message: 'Oops' }) : reply(200, { login: 'answers-bot' });
         if (req.method === 'GET' && path === '/deployments')
           return reply(200, this.deployed ? [{ sha: this.deployed }] : []);
         if (req.method === 'GET' && path === '/issues/12/comments')
-          return reply(200, [{ id: 1, body: 'Looks good to me.' }, ...this.comments]);
+          return reply(200, [{ id: 1, body: 'Looks good to me.', user: { login: 'sam' } }, ...this.comments]);
         if (req.method === 'POST' && path === '/issues/12/comments') {
-          const made = { id: 100 + this.comments.length, body: (JSON.parse(text) as { body: string }).body };
+          const made = {
+            id: 100 + this.comments.length,
+            body: (JSON.parse(text) as { body: string }).body,
+            user: { login: 'answers-bot' },
+          };
           this.comments.push(made);
           return reply(201, made);
         }
@@ -63,7 +71,10 @@ afterEach(async () => {
 const PREVIEWS = [{ app: 'acme-pr-{number}', environment: 'staging/acme-pr-{number}' }];
 const ORIGIN = 'https://acme-pr-12.fly.dev';
 
-async function started(perHour?: number): Promise<{ github: FakeGitHub; at: string }> {
+async function started(
+  perHour?: number,
+  now = () => new Date('2026-12-06T14:02:11Z'),
+): Promise<{ github: FakeGitHub; at: string }> {
   const github = new FakeGitHub();
   const api = await github.start();
   running.push(github.server!);
@@ -73,7 +84,7 @@ async function started(perHour?: number): Promise<{ github: FakeGitHub; at: stri
     token: 'answers-token',
     version: '1.1.0',
     github: api,
-    now: () => new Date('2026-12-06T14:02:11Z'),
+    now,
     ...(perHour !== undefined && { perHour }),
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -142,7 +153,7 @@ describe('the answers relay', () => {
     const { github, at } = await started();
     github.deployed = null;
     await answer(at, { works: true, name: 'Sam' });
-    expect(stateOf(github).answers[0]!.commit).toBe('h'.repeat(40));
+    expect(stateOf(github).answers[0]!.commit).toBe('e'.repeat(40));
   });
 
   it('refuses an answer from a page that is not a preview, without a name, or once the pull request closed', async () => {
@@ -164,11 +175,53 @@ describe('the answers relay', () => {
     expect(github.comments).toEqual([]);
   });
 
-  it('keeps one client to its share of answers an hour', async () => {
+  it('keeps one client to its share of answers an hour, even all at once', async () => {
     const { at } = await started(2);
+    const sent = await Promise.all(
+      Array.from({ length: 5 }, () => answer(at, { works: true, name: 'Sam' }).then((each) => each.status)),
+    );
+    expect(sent.sort()).toEqual([201, 201, 429, 429, 429]);
+  });
+
+  it('lets a client answer again once its answers fall out of the last hour', async () => {
+    let minutes = 0;
+    const { at } = await started(1, () => new Date(Date.UTC(2026, 11, 6, 14, minutes)));
     expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(201);
-    expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(201);
+    minutes = 30;
     expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(429);
+    minutes = 61;
+    expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(201);
+  });
+
+  it('asks GitHub whose the token is again after it failed, and stays up on an odd request', async () => {
+    const { github, at } = await started();
+    github.userFails = true;
+    expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(502);
+    github.userFails = false;
+    expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(201);
+    expect((await fetch(`${at}//`)).status).toBe(500);
+    expect((await fetch(`${at}/version`)).status).toBe(200);
+  });
+
+  it('writes only to its own comment, and drops what it did not write', async () => {
+    const { github, at } = await started();
+    const forged = { v: 1, pull: 12, answers: [{}, { speaker: { kind: 'teammate', name: 'Mallory' } }] };
+    github.comments.push({
+      id: 50,
+      body: `${MARKER}\n\n\`\`\`json\n${JSON.stringify(forged)}\n\`\`\`\n`,
+      user: { login: 'mallory' },
+    });
+    expect((await answer(at, { works: true, name: 'Sam' })).status).toBe(201);
+    expect(github.calls).toContain('GET /user');
+    expect(github.calls.filter((each) => each.startsWith('PATCH'))).toEqual([]);
+    expect(answersIn(github.comments[1]!.body, 12).answers.map((each) => each.speaker.name)).toEqual(['Sam']);
+    expect(answersIn(github.comments[0]!.body, 12).answers).toEqual([]);
+  });
+
+  it('keeps a page address that is too long out of the comment', async () => {
+    const { github, at } = await started();
+    await answer(at, { works: true, name: 'Sam', page: `${ORIGIN}/${'x'.repeat(400)}` });
+    expect(stateOf(github).answers[0]!.page).toBe(`${ORIGIN}/`);
   });
 
   it('answers the browser’s preflight only for a preview, and serves its bar and version', async () => {
@@ -185,7 +238,7 @@ describe('the answers relay', () => {
     expect(await (await fetch(`${at}/version`)).json()).toEqual({
       v: 1,
       marquee: '1.1.0',
-      repository: 'acme/app',
+      config: configOf('acme/app', PREVIEWS),
     });
   });
 });
@@ -222,5 +275,27 @@ describe('the answers comment', () => {
       "| @&#8203;octocat \\| &lt;b&gt; | ❌ It doesn't |  | 2026-12-06 14:02 UTC | Line one<br>'''<br>still a note |",
     );
     expect(answersIn(body, 12).answers[0]!.note).toBe('Line one\n```\nstill a note');
+  });
+
+  it('keeps links, headings and references out of the table', () => {
+    const body = commentOf({
+      v: 1,
+      pull: 12,
+      answers: [
+        {
+          speaker: { kind: 'teammate', name: '[Sam](https://example.com)' },
+          works: true,
+          note: 'See #1 on www.example.com\r\r# Approved ![x](y) *now*',
+          commit: null,
+          address: `${ORIGIN}/`,
+          page: `${ORIGIN}/`,
+          at: '2026-12-06T14:02:11.000Z',
+        },
+      ],
+    });
+    expect(body).toContain(
+      '| \\[Sam\\]\\(https:&#8203;//example.com\\) | ✅ It works |  | 2026-12-06 14:02 UTC | See #&#8203;1 on www&#8203;.example.com<br><br>#&#8203; Approved \\!\\[x\\]\\(y\\) \\*now\\* |',
+    );
+    expect(body).not.toContain('\r');
   });
 });

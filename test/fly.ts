@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { configOf } from '../src/relay/answers.ts';
 import { type Ran, type Runner, spawnRunner } from '../src/shell.ts';
 
 export interface FakeApp {
@@ -7,6 +8,7 @@ export interface FakeApp {
   readonly secrets: Record<string, string>;
   readonly deploys: string[][];
   serves?: string;
+  config?: string;
 }
 
 const FAILED = (says: string): Ran => ({ status: 1, stdout: '', stderr: `Error: ${says}` });
@@ -80,7 +82,7 @@ export class FakeFly {
     const serves = app === undefined ? undefined : this.apps.get(app)?.serves;
     return serves === undefined
       ? { status: 22, stdout: '', stderr: 'curl: (22) The requested URL returned error: 404' }
-      : DONE(JSON.stringify({ v: 1, marquee: serves, repository: 'acme/app' }));
+      : DONE(JSON.stringify({ v: 1, marquee: serves, config: this.apps.get(app!)?.config }));
   }
 
   private answer(args: string[], cwd: string, input: string): Ran {
@@ -134,8 +136,13 @@ export class FakeFly {
       const config = join(folder, flag('--config') ?? 'fly.toml');
       if (!existsSync(config)) return FAILED(`the config file ${config} doesn't exist`);
       if (this.failDeploy) return FAILED('smoke checks for 1 machine failed');
-      const version = /MARQUEE_VERSION = '([^']+)'/.exec(readFileSync(config, 'utf8'))?.[1];
+      const toml = readFileSync(config, 'utf8');
+      const version = /MARQUEE_VERSION = '([^']+)'/.exec(toml)?.[1];
+      const repository = /MARQUEE_REPOSITORY = '([^']+)'/.exec(toml)?.[1];
+      const previews = /MARQUEE_PREVIEWS = '([^']+)'/.exec(toml)?.[1];
       if (version !== undefined) app.serves = version;
+      if (repository !== undefined && previews !== undefined)
+        app.config = configOf(repository, JSON.parse(previews) as Parameters<typeof configOf>[1]);
       app.deploys.push(args);
       return DONE(`Visit your newly deployed app at https://${flag('--app')}.fly.dev/\n`);
     }

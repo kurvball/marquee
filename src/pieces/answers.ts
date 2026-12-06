@@ -5,7 +5,7 @@ import type { Ring } from '../config/types.ts';
 import type { Context } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
 import type { Refusal, Step } from '../plan.ts';
-import type { PreviewApp } from '../relay/answers.ts';
+import { configOf, type PreviewApp } from '../relay/answers.ts';
 import { VERSION } from '../version.ts';
 import { secretsOf } from './desktop.ts';
 import { type Apps, fly, flyOf, flyStep, UNKNOWN } from './fly.ts';
@@ -31,12 +31,15 @@ export function relaysOf(ctx: Context, ring: Ring): Relay[] {
   return [...relays].map(([app, relay]) => ({ app, ...relay }));
 }
 
-export function relayVersion(ctx: Context, relay: Relay): string | null {
+export function relayCurrent(ctx: Context, relay: Relay): boolean {
   const ran = ctx.run('curl', ['-fsS', '--max-time', '10', `https://${relay.app}.fly.dev/version`]);
   const parsed = ran.status === 0 ? parseJson(ran.stdout) : null;
-  return parsed?.ok && isObject(parsed.value) && typeof parsed.value.marquee === 'string'
-    ? parsed.value.marquee
-    : null;
+  return (
+    parsed?.ok === true &&
+    isObject(parsed.value) &&
+    parsed.value.marquee === VERSION &&
+    parsed.value.config === configOf(ctx.repository ?? '', relay.previews)
+  );
 }
 
 const source = (): { path: string; name: string } => {
@@ -104,6 +107,12 @@ function writeRelay(ctx: Context, relay: Relay): void {
 export function relayRefusals(ctx: Context, relays: readonly Relay[], acting: boolean): Refusal[] {
   if (relays.length === 0) return [];
   const refusals: Refusal[] = [];
+  for (const relay of relays)
+    if (relay.app.length > 63)
+      refusals.push({
+        gate: 'answers',
+        says: `${relay.app} is longer than the 63 characters a Fly app's name may hold: shorten \`answers\`.`,
+      });
   if (ctx.repository === null)
     refusals.push({
       gate: 'answers',

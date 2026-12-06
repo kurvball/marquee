@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,10 @@ export const MARKER = '<!-- marquee-answers -->';
 export const MOST = 50;
 const NAME = 80;
 const NOTE = 500;
+const PAGE = 300;
+const LONGEST = 65_000;
+const HEX = /^[0-9a-f]{7,40}$/;
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
 export interface Speaker {
   readonly kind: 'teammate';
@@ -58,6 +63,9 @@ class Said extends Error {
   }
 }
 
+export const configOf = (repository: string, previews: readonly PreviewApp[]): string =>
+  createHash('sha256').update(JSON.stringify({ repository, previews })).digest('hex').slice(0, 16);
+
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function previewOf(previews: readonly PreviewApp[], origin: string): Found | null {
@@ -81,13 +89,42 @@ const cell = (text: string): string =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/\|/g, '\\|')
+    .replace(/[\\[\]()*_~!|]/g, '\\$&')
+    .replace(/#/g, '#&#8203;')
     .replace(/@/g, '@&#8203;')
+    .replace(/:\/\//g, ':&#8203;//')
+    .replace(/www\./gi, (www) => `${www.slice(0, 3)}&#8203;.`)
     .replace(/`/g, "'")
-    .replace(/\r?\n/g, '<br>');
+    .replace(/\r\n?|\n/g, '<br>');
 
-const short = (text: string, most: number): string =>
-  text.length > most ? `${text.slice(0, most - 1)}…` : text;
+const short = (text: string, most: number): string => {
+  const chars = Array.from(text);
+  return chars.length > most ? `${chars.slice(0, most - 1).join('')}…` : text;
+};
+
+function isAnswer(value: unknown): value is Answer {
+  if (value === null || typeof value !== 'object') return false;
+  const each = value as Record<string, unknown>;
+  const speaker = (each.speaker ?? null) as Record<string, unknown> | null;
+  return (
+    speaker !== null &&
+    typeof speaker === 'object' &&
+    speaker.kind === 'teammate' &&
+    typeof speaker.name === 'string' &&
+    speaker.name.length <= NAME &&
+    typeof each.works === 'boolean' &&
+    typeof each.note === 'string' &&
+    each.note.length <= NOTE &&
+    (each.commit === null || (typeof each.commit === 'string' && HEX.test(each.commit))) &&
+    typeof each.address === 'string' &&
+    each.address.startsWith('https://') &&
+    each.address.length <= PAGE &&
+    typeof each.page === 'string' &&
+    each.page.length <= PAGE &&
+    typeof each.at === 'string' &&
+    AT.test(each.at)
+  );
+}
 
 export function commentOf(state: Answers): string {
   const works = state.answers.filter((each) => each.works).length;
@@ -125,7 +162,8 @@ export function answersIn(body: string, pull: number): Answers {
   const fenced = /```json\n([\s\S]*?)\n```/.exec(body);
   try {
     const parsed = JSON.parse(fenced?.[1] ?? '') as Answers;
-    if (parsed.v === 1 && Array.isArray(parsed.answers)) return { v: 1, pull, answers: parsed.answers };
+    if (parsed.v === 1 && Array.isArray(parsed.answers))
+      return { v: 1, pull, answers: parsed.answers.filter(isAnswer) };
   } catch {
     return { v: 1, pull, answers: [] };
   }
@@ -135,12 +173,13 @@ export function answersIn(body: string, pull: number): Answers {
 interface Comment {
   readonly id: number;
   readonly body?: string;
+  readonly user?: { readonly login?: string };
 }
 
 function client(options: RelayOptions) {
   const base = (options.github ?? 'https://api.github.com').replace(/\/+$/, '');
   return async (method: string, path: string, body?: unknown): Promise<unknown> => {
-    const answered = await fetch(`${base}/repos/${options.repository}${path}`, {
+    const answered = await fetch(`${base}${path}`, {
       method,
       headers: {
         accept: 'application/vnd.github+json',
@@ -150,29 +189,45 @@ function client(options: RelayOptions) {
         'x-github-api-version': '2022-11-28',
       },
       ...(body !== undefined && { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => {
+      throw new Said(504, `GitHub didn't answer ${method} ${path}.`);
     });
     if (!answered.ok) throw new Said(502, `GitHub answered ${answered.status} to ${method} ${path}.`);
-    return answered.status === 204 ? null : answered.json();
+    if (answered.status === 204) return null;
+    return answered.json().catch(() => {
+      throw new Said(502, `GitHub's answer to ${method} ${path} wasn't JSON.`);
+    });
   };
 }
 
-async function record(options: RelayOptions, found: Found, answer: Omit<Answer, 'commit' | 'address'>) {
+async function record(
+  options: RelayOptions,
+  found: Found,
+  answer: Omit<Answer, 'commit' | 'address'>,
+  login: string,
+) {
   const github = client(options);
-  const pull = (await github('GET', `/pulls/${found.pull}`)) as { state?: string; head?: { sha?: string } };
+  const repo = `/repos/${options.repository}`;
+  const pull = (await github('GET', `${repo}/pulls/${found.pull}`)) as {
+    state?: string;
+    head?: { sha?: string };
+  };
   if (pull.state !== 'open')
     throw new Said(409, `Pull request #${found.pull} is closed: it takes no answers.`);
   const deployed = (await github(
     'GET',
-    `/deployments?environment=${encodeURIComponent(found.environment)}&per_page=1`,
+    `${repo}/deployments?environment=${encodeURIComponent(found.environment)}&per_page=1`,
   ).catch(() => [])) as { sha?: string }[];
-  const commit = deployed[0]?.sha ?? pull.head?.sha ?? null;
+  const sha = deployed[0]?.sha ?? pull.head?.sha ?? null;
+  const commit = sha !== null && HEX.test(sha) ? sha : null;
   let comment: Comment | undefined;
   for (let page = 1; page <= 10 && comment === undefined; page += 1) {
     const listed = (await github(
       'GET',
-      `/issues/${found.pull}/comments?per_page=100&page=${page}`,
+      `${repo}/issues/${found.pull}/comments?per_page=100&page=${page}`,
     )) as Comment[];
-    comment = listed.find((each) => each.body?.startsWith(MARKER));
+    comment = listed.find((each) => each.body?.startsWith(MARKER) && each.user?.login === login);
     if (listed.length < 100) break;
   }
   const before = comment
@@ -184,17 +239,27 @@ async function record(options: RelayOptions, found: Found, answer: Omit<Answer, 
     ...before,
     answers: [...before.answers, { ...answer, commit, address: found.address }],
   };
-  if (comment) await github('PATCH', `/issues/comments/${comment.id}`, { body: commentOf(state) });
-  else await github('POST', `/issues/${found.pull}/comments`, { body: commentOf(state) });
+  const body = commentOf(state);
+  if (body.length > LONGEST)
+    throw new Said(
+      409,
+      `The answers on #${found.pull} are as long as a GitHub comment can be: it takes no more.`,
+    );
+  if (comment) await github('PATCH', `${repo}/issues/comments/${comment.id}`, { body });
+  else await github('POST', `${repo}/issues/${found.pull}/comments`, { body });
   return state;
 }
 
 async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
-  let text = '';
+  const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    text += String(chunk);
-    if (text.length > 16_384) throw new Said(413, 'That answer is too long.');
+    const bytes = chunk as Buffer;
+    size += bytes.length;
+    if (size > 16_384) throw new Said(413, 'That answer is too long.');
+    chunks.push(bytes);
   }
+  const text = Buffer.concat(chunks).toString('utf8');
   try {
     const parsed = JSON.parse(text) as unknown;
     if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -206,7 +271,11 @@ async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
 }
 
 function send(res: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    ...headers,
+  });
   res.end(`${JSON.stringify(value)}\n`);
 }
 
@@ -214,6 +283,19 @@ export function relay(options: RelayOptions): Server {
   const now = options.now ?? (() => new Date());
   const perHour = options.perHour ?? 30;
   const recent = new Map<string, number[]>();
+  let everyone: number[] = [];
+  let login: Promise<string> | null = null;
+  const loginOf = (): Promise<string> => {
+    login ??= client(options)('GET', '/user').then((user) => {
+      const found = (user as { login?: unknown } | null)?.login;
+      if (typeof found !== 'string') throw new Said(502, "GitHub didn't say whose the token is.");
+      return found;
+    });
+    return login.catch((error: unknown) => {
+      login = null;
+      throw error;
+    });
+  };
   const queues = new Map<number, Promise<unknown>>();
   const queued = <T>(pull: number, work: () => Promise<T>): Promise<T> => {
     const next = (queues.get(pull) ?? Promise.resolve()).then(work, work);
@@ -224,19 +306,23 @@ export function relay(options: RelayOptions): Server {
     return next;
   };
   return createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://relay');
-    const origin = req.headers.origin ?? '';
-    const found = previewOf(options.previews, origin);
-    const cors: Record<string, string> = found
-      ? { 'access-control-allow-origin': origin, vary: 'Origin' }
-      : { vary: 'Origin' };
+    let cors: Record<string, string> = { vary: 'Origin' };
     const answer = async (): Promise<void> => {
+      const url = new URL(req.url ?? '/', 'http://relay');
+      const origin = req.headers.origin ?? '';
+      const found = previewOf(options.previews, origin);
+      if (found) cors = { 'access-control-allow-origin': origin, vary: 'Origin' };
       if (url.pathname === '/version' && req.method === 'GET')
-        return send(res, 200, { v: 1, marquee: options.version, repository: options.repository });
+        return send(res, 200, {
+          v: 1,
+          marquee: options.version,
+          config: configOf(options.repository, options.previews),
+        });
       if (url.pathname === '/answers.js' && req.method === 'GET') {
         res.writeHead(200, {
           'content-type': 'text/javascript; charset=utf-8',
           'cache-control': 'public, max-age=300',
+          'x-content-type-options': 'nosniff',
         });
         res.end(BAR);
         return undefined;
@@ -256,9 +342,15 @@ export function relay(options: RelayOptions): Server {
       if (!found) throw new Said(403, "Answers come from a preview's own pages.");
       const who = String(req.headers['fly-client-ip'] ?? req.socket.remoteAddress ?? '');
       const hour = now().getTime() - 3_600_000;
+      for (const [key, times] of recent) if (times.at(-1)! <= hour) recent.delete(key);
+      everyone = everyone.filter((each) => each > hour);
       const times = (recent.get(who) ?? []).filter((each) => each > hour);
       if (times.length >= perHour)
         throw new Said(429, 'That is a lot of answers in an hour: try again later.');
+      if (everyone.length >= perHour * 10)
+        throw new Said(429, 'The relay has taken all the answers it takes in an hour: try again later.');
+      recent.set(who, [...times, now().getTime()]);
+      everyone.push(now().getTime());
       const body = await bodyOf(req);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       if (typeof body.works !== 'boolean')
@@ -268,16 +360,23 @@ export function relay(options: RelayOptions): Server {
       const note = typeof body.note === 'string' ? body.note.trim() : '';
       if (note.length > NOTE) throw new Said(400, `Keep the note to ${NOTE} characters.`);
       const page =
-        typeof body.page === 'string' && body.page.startsWith(found.address) ? body.page : found.address;
-      recent.set(who, [...times, now().getTime()]);
+        typeof body.page === 'string' && body.page.length <= PAGE && body.page.startsWith(found.address)
+          ? body.page
+          : found.address;
+      const me = await loginOf();
       const state = await queued(found.pull, () =>
-        record(options, found, {
-          speaker: { kind: 'teammate', name },
-          works: body.works as boolean,
-          note,
-          page,
-          at: now().toISOString(),
-        }),
+        record(
+          options,
+          found,
+          {
+            speaker: { kind: 'teammate', name },
+            works: body.works as boolean,
+            note,
+            page,
+            at: now().toISOString(),
+          },
+          me,
+        ),
       );
       send(
         res,
@@ -383,6 +482,12 @@ const invoked = process.argv[1] ? realpathSync(process.argv[1]) : '';
 if (invoked === fileURLToPath(import.meta.url)) {
   const env = process.env;
   const previews = JSON.parse(env.MARQUEE_PREVIEWS ?? '[]') as PreviewApp[];
+  if (!env.MARQUEE_ANSWERS_TOKEN || !env.MARQUEE_REPOSITORY || previews.length === 0) {
+    process.stderr.write(
+      'The answers relay needs MARQUEE_ANSWERS_TOKEN, MARQUEE_REPOSITORY and MARQUEE_PREVIEWS: it stops.\n',
+    );
+    process.exit(1);
+  }
   relay({
     repository: env.MARQUEE_REPOSITORY ?? '',
     previews,

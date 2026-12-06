@@ -137,33 +137,42 @@ GitHub account.
 `marquee preview` keeps the relay at its own version: it asks `https://acme-answers.fly.dev/version` which version
 runs there, and when it isn't this one, it makes the app if it must, gives it `MARQUEE_ANSWERS_TOKEN`, and deploys
 the relay from `.marquee/answers/acme-answers/`, which it writes. The relay is a small Node server that ships in
-Marquee's package. It keeps nothing: the pull request's comment is where the answers live.
+Marquee's package. It keeps nothing: the pull request's comment is where the answers live. It also redeploys when the
+previews or the repository it serves change. To give it a new token, change the secret, then
+`fly apps destroy acme-answers`: the next preview makes it again with the new one.
+
+The relay runs on one machine, as `marquee preview` deploys it: scaling it to more would let two answers given at once
+overwrite each other.
 
 The bar is a button in the page's corner, "Does it work?", in its own shadow root, so the page's styles don't reach
 it. It remembers the name in the browser.
 
 ### What lands on the pull request
 
-The relay finds the comment whose body starts with `<!-- marquee-answers -->`, or writes it, and adds the answer:
+The relay finds the comment it wrote, whose body starts with `<!-- marquee-answers -->`, or writes it, and adds the
+answer:
 
-| Who        | Says          | On        | When                 | Note                                   |
-| ---------- | ------------- | --------- | -------------------- | -------------------------------------- |
-| Sam Rivera | ✅ It works   | `9c1f0e2` | 2026-12-06 14:02 UTC |                                        |
-| Noor       | ❌ It doesn't | `9c1f0e2` | 2026-12-06 14:05 UTC | The total stays at zero after I add... |
+| Who        | Says          | On        | When                 | Note                                       |
+| ---------- | ------------- | --------- | -------------------- | ------------------------------------------ |
+| Sam Rivera | ✅ It works   | `9c1f0e2` | 2026-12-06 14:02 UTC |                                            |
+| Noor       | ❌ It doesn't | `9c1f0e2` | 2026-12-06 14:05 UTC | The total stays at zero after I add a pen. |
 
 Below the table, a `json` block holds the same answers, as
 [Answers from a preview](/reference/json/#answers-from-a-preview) describes. A program reads them from the pull
-request's comments: the one whose body starts with `<!-- marquee-answers -->`, then the first `json` block in it. Each
+request's comments: the one the relay's token wrote whose body starts with `<!-- marquee-answers -->`, then the first
+`json` block in it. Anyone who can comment can write the same marker, so check the author. Each
 answer says who gave it, as `{ "kind": "teammate", "name": "Sam Rivera" }`, and the commit the preview ran.
 
 ### What the relay refuses
 
 - An answer from any page but a preview's own, `https://acme-pr-<n>.fly.dev`.
 - An answer without a name, or with a note over 500 characters.
-- An answer once the pull request is closed or merged, and the 51st on one pull request.
-- More than 30 answers in an hour from one address.
+- An answer once the pull request is closed or merged, the 51st on one pull request, and one that would make the
+  comment longer than GitHub takes.
+- More than 30 answers in an hour from one address, and more than 300 in an hour in all.
 
-Names are what each person typed: the relay checks none.
+Names are what each person typed: the relay checks none. The table escapes links, headings and mentions, so what
+someone types stays text.
 
 ## What it leaves behind
 

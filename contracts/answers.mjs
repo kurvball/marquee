@@ -10,13 +10,14 @@ const github = createServer((req, res) => {
     const body = text ? JSON.parse(text) : {};
     const send = (status, value) =>
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+    if (path === '/user') return send(200, { login: 'answers-bot' });
     if (path === '/repos/acme/app/pulls/7')
       return send(200, { state: 'open', head: { sha: '9c1f0e2d4b6a8c0e2f4a6b8d0c2e4f6a8b0d2c4e' } });
     if (path === '/repos/acme/app/deployments')
       return send(200, [{ sha: '9c1f0e2d4b6a8c0e2f4a6b8d0c2e4f6a8b0d2c4e' }]);
     if (path === '/repos/acme/app/issues/7/comments' && req.method === 'GET') return send(200, comments);
     if (path === '/repos/acme/app/issues/7/comments' && req.method === 'POST') {
-      comments.push({ id: comments.length + 1, body: body.body });
+      comments.push({ id: comments.length + 1, body: body.body, user: { login: 'answers-bot' } });
       return send(201, comments.at(-1));
     }
     const edited = /^\/repos\/acme\/app\/issues\/comments\/(\d+)$/.exec(path);
