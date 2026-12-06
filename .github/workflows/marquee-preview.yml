@@ -1,0 +1,88 @@
+name: Marquee preview
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The GitHub environment the job runs in, whose secrets the preview target's custody names; empty for none.
+        type: string
+        default: ''
+      marquee:
+        description: The command that runs Marquee in the caller's checkout.
+        type: string
+        default: pnpm exec marquee
+      node-version:
+        description: The Node version to run it on.
+        type: string
+        default: '24'
+      install:
+        description: The command that installs the project's dependencies.
+        type: string
+        default: pnpm install --frozen-lockfile
+      prepare:
+        description: A command run after the install, from the checkout's root, before Marquee runs, such as one that puts a folder the preview serves in place.
+        type: string
+        default: ''
+      working-directory:
+        description: The folder that holds marquee.yaml.
+        type: string
+        default: .
+      flyctl-version:
+        description: The flyctl version to install, or latest.
+        type: string
+        default: latest
+    secrets:
+      FLY_API_TOKEN:
+        description: An org token for the Fly organization the preview target names, which makes and takes down one app per pull request.
+        required: false
+
+concurrency:
+  group: marquee-preview-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: ${{ github.event.action == 'closed' && 'Take the preview down' || 'Bring the preview up' }}
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master, 2026-10-30
+        with:
+          version: ${{ inputs.flyctl-version }}
+      - name: Install
+        working-directory: .
+        run: ${{ inputs.install }}
+      - name: Prepare
+        if: inputs.prepare != '' && github.event.action != 'closed'
+        working-directory: .
+        run: ${{ inputs.prepare }}
+      - name: Bring the preview up, or take it down once the pull request closes
+        run: |
+          if [ "$ACTION" = closed ]; then
+            ${{ inputs.marquee }} preview "$PR" --down --yes
+          else
+            ${{ inputs.marquee }} preview "$PR" --yes
+          fi
+        env:
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MARQUEE_ENVIRONMENT: ${{ inputs.environment }}
+          MARQUEE_SECRETS: ${{ toJSON(secrets) }}

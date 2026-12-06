@@ -98,6 +98,7 @@ export interface Ring {
   readonly database: string | null;
   readonly desktop: RingDesktop | null;
   readonly input: string | null;
+  readonly previews: readonly string[];
 }
 
 export interface Target {

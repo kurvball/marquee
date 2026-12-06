@@ -28,6 +28,14 @@ sit side by side instead, as npm's dist-tags do: `1.4.1` on `release/1.x` doesn'
 without rings records `main`'s releases in the environment `production` and each line's in its own, such as
 `production/release-1.x`, and production's tag stays `main`'s.
 
+## A pull request's preview
+
+A preview is a commit, not a release, so it never reads as what a ring runs. `marquee preview` records it as a
+Deployment of the pull request's head commit, task `marquee:preview`, in an environment of its own,
+`<ring>/<app>` such as `staging/acme-pr-12`, with the preview's address on its status. Its payload holds the pull
+request's number, the app, the address and the target. Taking the preview down marks it inactive. See
+[Preview each pull request](/guides/preview-each-pull-request/).
+
 ## A file record
 
 The same Releases and Deployments can live in one JSON file, with `--record file:<path>`. Tests use it, and so does

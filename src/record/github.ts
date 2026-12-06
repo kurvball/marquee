@@ -49,6 +49,7 @@ interface ApiPull {
 
 interface ApiStatus {
   state: DeploymentState;
+  environment_url?: string;
 }
 
 const subjectOf = (message: string | undefined): string =>
@@ -314,10 +315,11 @@ export class GitHubRecord implements RecordStore {
     return made.number;
   }
 
-  private stateOf(id: number): DeploymentState {
+  private statusOf(id: number): { state: DeploymentState; url?: string } {
     const statuses = this.api(`repos/${this.repository}/deployments/${id}/statuses?per_page=1`);
     const latest = Array.isArray(statuses) ? (statuses[0] as ApiStatus | undefined) : undefined;
-    return latest && STATES.includes(latest.state) ? latest.state : 'pending';
+    if (!latest || !STATES.includes(latest.state)) return { state: 'pending' };
+    return { state: latest.state, ...(latest.environment_url ? { url: latest.environment_url } : {}) };
   }
 
   deployments(environment: string): readonly Deployment[] {
@@ -326,7 +328,8 @@ export class GitHubRecord implements RecordStore {
     const query = `environment=${encodeURIComponent(environment)}&per_page=30`;
     const found = this.api(`repos/${this.repository}/deployments?${query}`);
     const list = (Array.isArray(found) ? (found as ApiDeployment[]) : []).map((api) => {
-      let state: DeploymentState | undefined;
+      let status: { state: DeploymentState; url?: string } | undefined;
+      const latest = () => (status ??= this.statusOf(api.id));
       const deployment = {
         id: String(api.id),
         environment: api.environment,
@@ -336,9 +339,9 @@ export class GitHubRecord implements RecordStore {
         createdAt: api.created_at,
         creator: api.creator?.login ?? null,
       };
-      return Object.defineProperty(deployment, 'state', {
-        enumerable: true,
-        get: () => (state ??= this.stateOf(api.id)),
+      return Object.defineProperties(deployment, {
+        state: { enumerable: true, get: () => latest().state },
+        url: { enumerable: true, get: () => latest().url },
       }) as Deployment;
     });
     this.found.set(environment, list);
@@ -379,11 +382,11 @@ export class GitHubRecord implements RecordStore {
     };
   }
 
-  setDeploymentState(id: string, state: DeploymentState, description: string): void {
+  setDeploymentState(id: string, state: DeploymentState, description: string, url?: string): void {
     this.found.clear();
     this.api(`repos/${this.repository}/deployments/${id}/statuses`, {
       method: 'POST',
-      body: { state, description, auto_inactive: true },
+      body: { state, description, auto_inactive: true, ...(url !== undefined && { environment_url: url }) },
     });
   }
 }

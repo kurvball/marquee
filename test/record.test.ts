@@ -224,6 +224,51 @@ describe('the GitHub record', () => {
     ]);
   });
 
+  it("gives a preview's status its address, and reads the address back", () => {
+    const calls: string[] = [];
+    const record = new GitHubRecord(
+      'acme/app',
+      recorded(
+        {
+          'POST repos/acme/app/deployments': { id: 4, created_at: 'c', creator: null },
+          'POST repos/acme/app/deployments/4/statuses': { state: 'success' },
+          'GET repos/acme/app/deployments?environment=staging%2Facme-pr-12&per_page=30': [
+            {
+              id: 4,
+              environment: 'staging/acme-pr-12',
+              ref: 'abc123',
+              task: 'marquee:preview',
+              payload: { pull: 12 },
+              created_at: 'c',
+              creator: null,
+            },
+          ],
+          'GET repos/acme/app/deployments/4/statuses?per_page=1': [
+            { state: 'success', environment_url: 'https://acme-pr-12.fly.dev/' },
+          ],
+        },
+        calls,
+      ),
+    );
+    const made = record.createDeployment({
+      environment: 'staging/acme-pr-12',
+      ref: 'abc123',
+      task: 'marquee:preview',
+      payload: { pull: 12 },
+      description: "#12's preview",
+      production: false,
+    });
+    record.setDeploymentState(made.id, 'success', "#12's preview", 'https://acme-pr-12.fly.dev/');
+    expect(calls[0]).toContain('"production_environment":false,"transient_environment":false}');
+    expect(calls[1]).toBe(
+      `POST repos/acme/app/deployments/4/statuses {"state":"success","description":"#12's preview","auto_inactive":true,"environment_url":"https://acme-pr-12.fly.dev/"}`,
+    );
+    expect(record.deployments('staging/acme-pr-12')[0]).toMatchObject({
+      state: 'success',
+      url: 'https://acme-pr-12.fly.dev/',
+    });
+  });
+
   it('says what failed when gh fails', () => {
     const record = new GitHubRecord('acme/lib', () => ({
       status: 1,

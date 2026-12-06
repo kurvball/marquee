@@ -218,6 +218,24 @@ export const COMMANDS: readonly CommandSpec[] = [
     example: 'marquee report --pr 212 --yes',
   },
   {
+    name: 'preview',
+    synopsis: 'marquee preview <n> [--down] [--yes] [--json] [--record <github|file:path>]',
+    says: "Brings up pull request <n>'s preview on Fly, on the ring whose previews name a fly target: the app the target names for <n>, made if it isn't there, given its secrets from the custody, deployed from this checkout with Fly's own builders, smoked, and recorded as a Deployment at https://<app>.fly.dev/. With --down, it takes the app down and marks the Deployment inactive. It reaches Fly with FLY_API_TOKEN.",
+    exits:
+      '0 once the preview is up, down or planned, 1 when it is refused (a closed pull request, no FLY_API_TOKEN with --yes, a secret the custody lacks) or a step fails, or 2 when the command or the config is wrong.',
+    since: 'unreleased',
+    options: [
+      {
+        flag: '--down',
+        says: 'Takes the preview down: destroys the app and marks its Deployment inactive. Used when the pull request merges or closes.',
+        since: 'unreleased',
+      },
+      { flag: '--yes', says: 'Does what the plan says.', since: 'unreleased' },
+      ...COMMON_OPTIONS,
+    ],
+    example: 'marquee preview 212 --yes',
+  },
+  {
     name: 'hotfix',
     synopsis:
       'marquee hotfix (--pr <n>[,<n>…] | --commit <sha>[,<sha>…] | --forward) [--yes] [--json] [--record <github|file:path>]',

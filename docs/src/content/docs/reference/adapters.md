@@ -32,6 +32,7 @@ which Marquee only plans in this version`. Without `--yes`, the same plan prints
 | `files` unit               | `units.<name>.kind`                          | Live      | None yet                                                            |
 | Cloud Run                  | `targets.<name>.adapter: cloud-run`          | Plan mode | [Ship servers and a database](/guides/ship-servers-and-a-database/) |
 | Postgres                   | `targets.<name>.adapter: postgres`           | Plan mode | [Ship servers and a database](/guides/ship-servers-and-a-database/) |
+| Fly previews               | `targets.<name>.adapter: fly`                | Live      | [Preview each pull request](/guides/preview-each-pull-request/)     |
 | The Electron feed          | `targets.<name>.adapter: electron-feed`      | File-only | [Ship a desktop app](/guides/ship-a-desktop-app/)                   |
 | The Tauri feed             | `targets.<name>.adapter: tauri-feed`         | Plan mode | [Desktop channels](/concepts/desktop-channels/)                     |
 | GitHub environment custody | `custody.<name>.adapter: github-environment` | Live      | [Sign without one machine](/guides/sign-without-one-machine/)       |
@@ -206,6 +207,28 @@ applied. `marquee rollback` leaves the database as it is.
 - **State:** plan mode.
 - **Needs:** `apply`, and `environment` for environment migrations; a `migrations` unit.
 - **Guide:** [Ship servers and a database](/guides/ship-servers-and-a-database/).
+
+## Previews
+
+A target named by a ring's `previews` runs each pull request's preview.
+
+### Fly
+
+`marquee preview <n>` plans pull request `<n>`'s preview: `fly apps create` of the app the target names for `<n>`
+when the organization doesn't hold it, `fly secrets import --stage` of the custody's `secrets` on stdin,
+`fly deploy --remote-only --ha=false` from this checkout with `fly.toml`, the `smoke` command at
+`https://<app>.fly.dev/`, then a Deployment of the commit in `<ring>/<app>`, task `marquee:preview`, whose status
+gives the address. The Deployment of an earlier commit is marked inactive before the deploy, so a deploy or smoke
+that fails leaves none live. `marquee preview <n> --down` plans `fly apps destroy` and marks the Deployment inactive.
+
+- **State:** live once `FLY_API_TOKEN` is set. Without it, Marquee plans the app as new, and `--yes` refuses with the
+  gate `fly` before anything runs. With it, the plan asks Fly which apps the organization holds, and a token Fly turns
+  away is refused there. Marquee's tests run every step against a fake Fly.
+- **Needs:** `flyctl` on the `PATH`, which [`marquee-preview.yml`](/reference/workflows/#preview-marquee-previewyml)
+  installs; `org` and `app`, with `{number}` in it; `FLY_API_TOKEN`, an org token for `org`; `custody` when the target
+  names `secrets`, none of them a token Marquee withholds, such as `GH_TOKEN` or `FLY_API_TOKEN`. One ring at most has
+  `previews`, and the job doesn't run in a ring's own GitHub environment.
+- **Guide:** [Preview each pull request](/guides/preview-each-pull-request/).
 
 ## Update feeds
 

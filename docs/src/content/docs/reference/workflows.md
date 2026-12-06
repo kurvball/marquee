@@ -4,7 +4,7 @@ description: Every reusable workflow in Marquee's .github/workflows/marquee-*.ym
 type: reference
 ---
 
-Marquee ships eight reusable workflows. Each is a `workflow_call` that checks out your repository with every tag
+Marquee ships nine reusable workflows. Each is a `workflow_call` that checks out your repository with every tag
 (`fetch-depth: 0`), sets up pnpm and Node, and runs Marquee in your checkout with the command its `marquee` input
 names, so the version that runs is the one your lockfile pins.
 
@@ -18,6 +18,7 @@ names, so the version that runs is the one your lockfile pins.
 | [`marquee-desktop.yml`](#desktop-marquee-desktopyml)    | `marquee build` on a runner per target, then `release` | After the release workflow, for a desktop app    |
 | [`marquee-promote.yml`](#promote-marquee-promoteyml)    | `marquee promote <release> <ring> --yes`               | By hand, to move a release into a ring           |
 | [`marquee-rollback.yml`](#rollback-marquee-rollbackyml) | `marquee rollback <ring> --yes`                        | By hand, to take a ring back                     |
+| [`marquee-preview.yml`](#preview-marquee-previewyml)    | `marquee preview <n> --yes`, or `--down --yes`         | On each pull request, and when it closes         |
 
 ## Calling one
 
@@ -353,4 +354,41 @@ jobs:
     uses: kurvball/marquee/.github/workflows/marquee-rollback.yml@<sha> # v0.9.1
     with:
       ring: ${{ inputs.ring }}
+```
+
+## Preview: `marquee-preview.yml`
+
+Installs `flyctl`, then runs `marquee preview <number> --yes` on each push to a pull request, and
+`marquee preview <number> --down --yes` when it closes, merged or not. It checks out the pull request's head, runs in
+`environment`, and sets `MARQUEE_ENVIRONMENT` to it and `MARQUEE_SECRETS` to the job's secrets, so the preview target's
+custody can give the app its secrets. Runs for one pull request share the concurrency group
+`marquee-preview-<repository>-<number>`, so a take-down waits for the preview that is going up. It skips a pull
+request from a fork or from Dependabot, which runs with no secrets. See
+[Preview each pull request](/guides/preview-each-pull-request/).
+
+Call it on `pull_request` with the types `opened`, `synchronize`, `reopened` and `closed`.
+
+| Input               | Type   | Default                          | What it does                                                                                                                                                                             |
+| ------------------- | ------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`       | string | `''`                             | The GitHub environment the job runs in, whose secrets the preview target's custody names; empty for none.                                                                                |
+| `install`           | string | `pnpm install --frozen-lockfile` | The command that installs your dependencies.                                                                                                                                             |
+| `prepare`           | string | `''`                             | A command run after the install, from the checkout's root, before Marquee runs, such as one that puts a folder the preview serves in place. It doesn't run when the pull request closes. |
+| `working-directory` | string | `.`                              | The folder that holds `marquee.yaml`.                                                                                                                                                    |
+| `flyctl-version`    | string | `latest`                         | The `flyctl` version to install.                                                                                                                                                         |
+
+- **Secrets:** `FLY_API_TOKEN`, an org token for the organization the `fly` target names. Without it, the job is
+  refused before anything runs. **Outputs:** none.
+- **Permissions:** `contents: read`, `deployments: write`, `pull-requests: read`.
+
+```yaml title=".github/workflows/preview.yml"
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+jobs:
+  preview:
+    permissions: { contents: read, deployments: write, pull-requests: read }
+    uses: kurvball/marquee/.github/workflows/marquee-preview.yml@<sha> # v1.1.0
+    with:
+      environment: previews
+    secrets: inherit
 ```

@@ -1,0 +1,15 @@
+name: "A pull request's preview, as marquee preview 7 --json plans it"
+describe: 'With no FLY_API_TOKEN, the plan makes the app, deploys it, smokes it and records it, and reaches nothing.'
+covers:
+  [
+    'src/commands/preview.ts',
+    'src/pieces/fly.ts',
+    'src/plan.ts',
+    'schema/v1/plan.schema.json',
+    'contracts/run.mjs',
+  ]
+contract: true
+run: node contracts/run.mjs {{output}} preview 7 --config marquee.preview.yaml --json > {{output}}/preview.json
+output:
+  file: preview.json
+  layout: json

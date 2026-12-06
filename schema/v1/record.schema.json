@@ -83,7 +83,7 @@
           },
           "environment": {
             "type": "string",
-            "description": "Its environment: a ring, or `production/<line>` for a library line."
+            "description": "Its environment: a ring, `production/<line>` for a library line, or `<ring>/<app>` for a pull request's preview."
           },
           "ref": {
             "type": "string",
@@ -91,7 +91,7 @@
           },
           "task": {
             "type": "string",
-            "description": "`marquee:promote` or `marquee:rollback`; Marquee reads no other task."
+            "description": "`marquee:promote`, `marquee:rollback`, or `marquee:preview` for a pull request's preview; Marquee reads no other task."
           },
           "payload": {
             "type": "object",
@@ -108,6 +108,11 @@
           "state": {
             "enum": ["pending", "queued", "in_progress", "success", "failure", "error", "inactive"],
             "description": "Its newest status."
+          },
+          "url": {
+            "type": "string",
+            "description": "The address its newest status gave, such as a preview's.",
+            "x-added-in": "unreleased"
           }
         }
       }
