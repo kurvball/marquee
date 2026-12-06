@@ -21,6 +21,7 @@ jobs:
     with:
       marquee: node src/cli.ts
       checks: ci.yml gates.yml
+      npm-auth: ${{ vars.NPM_AUTH == 'token' && 'token' || 'trusted' }}
     secrets: inherit
 
   docs:

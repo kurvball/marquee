@@ -14,12 +14,12 @@ releases. 0.1.0 was the one release made with scripts copied from Cast.
 - **A tag** `vX.Y.Z` on the commit that holds that version.
 - **A GitHub Release** for the tag, its notes the version's section of `CHANGELOG.md`, with the release built once at
   the tag attached: the package's tarball (`kurvball-marquee-X.Y.Z.tgz`, what `pnpm pack` makes), the docs site built
-  for `/` and for `/vX/` (`docs-site.tar.gz`, `docs-site-vX.tar.gz`), `manifest.json` and `SHA256SUMS`. Installing that
-  tarball is how Marquee is installed today.
+  for `/` and for `/vX/` (`docs-site.tar.gz`, `docs-site-vX.tar.gz`), `manifest.json` and `SHA256SUMS`.
 - **A Deployment** to the `production` environment, which records the release as what production runs.
 - **The docs** on GitHub Pages, at https://marquee.kurvball.ca, put together from the Releases' docs assets, once
   Pages is on.
-- **npm**: written, switched off; see [Switches](#switches).
+- **npm**: the same tarball, published as `@kurvball/marquee`, with provenance, while its switch is on; see
+  [Switches](#switches).
 
 The private docs package, `marquee-docs`, is never versioned or tagged (`ignore` in `.changeset/config.json`).
 
@@ -99,6 +99,22 @@ publishes to npm under `@kurvball/marquee`, and `DOCS_PAGES` deploys the docs to
 `marquee.kurvball.ca`. Pages from a private repository is still a public site, so `DOCS_PAGES` stays off until the
 repository is public.
 
+npm publishing goes through npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers): on npmjs.com,
+`@kurvball/marquee` names the repository `kurvball/marquee` and the workflow `release.yml` as its trusted publisher,
+and the Release workflow proves who it is with its own identity, so no npm token is stored anywhere. Every version
+carries provenance (`publishConfig.provenance`), which npm refuses from a private repository. npm names a trusted
+publisher only for a package it already holds, so the first version goes out with a token, in this order:
+
+1. The repository is public.
+2. The `NPM_TOKEN` secret holds an npm token that can publish `@kurvball/marquee`, the repository variable `NPM_AUTH`
+   is `token`, and `NPM_PUBLISH` is `true`.
+3. The Version Packages pull request merges, and the Release workflow publishes the version.
+4. On npmjs.com, the package names its trusted publisher. Then `NPM_AUTH` and `NPM_TOKEN` are deleted, and the token
+   revoked.
+
+A release made while `NPM_PUBLISH` was off is published by turning it on and re-running the Release workflow on the
+Version Packages merge commit.
+
 ## Repository settings the workflow needs
 
 - Actions › General › Workflow permissions › "Allow GitHub Actions to create and approve pull requests", which the
@@ -108,6 +124,6 @@ repository is public.
 ## Going public
 
 When the repository goes public: a ruleset protecting `main`, private vulnerability reporting and secret scanning on,
-Pages on with the custom domain `marquee.kurvball.ca` and `DOCS_PAGES` set to `true`, the homepage set, and npm once
-the `@kurvball` scope is ready (`NPM_PUBLISH`, `NPM_TOKEN`, and `"private": true` taken out of `package.json`). Before
+Pages on with the custom domain `marquee.kurvball.ca` and `DOCS_PAGES` set to `true`, the homepage set, and npm as
+[Switches](#switches) says. Before
 that, `node src/cli.ts names --history` checks every commit on every branch.
