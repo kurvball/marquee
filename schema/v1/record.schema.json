@@ -112,7 +112,7 @@
           "url": {
             "type": "string",
             "description": "The address its newest status gave, such as a preview's.",
-            "x-added-in": "unreleased"
+            "x-added-in": "1.1.0"
           }
         }
       }
