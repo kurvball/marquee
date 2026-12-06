@@ -358,10 +358,10 @@ jobs:
 
 ## Preview: `marquee-preview.yml`
 
-Installs `flyctl`, then runs `marquee preview <number> --yes` on each push to a pull request, and
-`marquee preview <number> --down --yes` when it closes, merged or not. It checks out the pull request's head, runs in
-`environment`, and sets `MARQUEE_ENVIRONMENT` to it and `MARQUEE_SECRETS` to the job's secrets, so the preview target's
-custody can give the app its secrets. Runs for one pull request share the concurrency group
+Installs `flyctl` and links `fly` to it, then runs `marquee preview <number> --yes` on each push to a pull request,
+and `marquee preview <number> --down --yes` when it closes, merged or not. It checks out the pull request's head, runs
+in `environment`, and sets `MARQUEE_ENVIRONMENT` to it and `MARQUEE_SECRETS` to the job's secrets, so the preview
+target's custody can give the app its secrets. Runs for one pull request share the concurrency group
 `marquee-preview-<repository>-<number>`, so a take-down waits for the preview that is going up. It skips a pull
 request from a fork or from Dependabot, which runs with no secrets. See
 [Preview each pull request](/guides/preview-each-pull-request/).

@@ -228,11 +228,11 @@ the preview serves the folder's files with the answers bar in each page.
 - **State:** live once `FLY_API_TOKEN` is set. Without it, Marquee plans the app as new, and `--yes` refuses with the
   gate `fly` before anything runs. With it, the plan asks Fly which apps the organization holds, and a token Fly turns
   away is refused there. Marquee's tests run every step against a fake Fly.
-- **Needs:** `flyctl` on the `PATH`, which [`marquee-preview.yml`](/reference/workflows/#preview-marquee-previewyml)
-  installs; `org` and `app`, with `{number}` in it; `FLY_API_TOKEN`, an org token for `org`; `custody` when the target
-  names `secrets`, none of them a token Marquee withholds, such as `GH_TOKEN` or `FLY_API_TOKEN`;
-  `MARQUEE_ANSWERS_TOKEN` and `repository` when it names `answers`. One ring at most has `previews`, and the job
-  doesn't run in a ring's own GitHub environment.
+- **Needs:** `fly` on the `PATH`, the name flyctl's installer also gives it, which
+  [`marquee-preview.yml`](/reference/workflows/#preview-marquee-previewyml) installs; `org` and `app`, with `{number}`
+  in it; `FLY_API_TOKEN`, an org token for `org`; `custody` when the target names `secrets`, none of them a token
+  Marquee withholds, such as `GH_TOKEN` or `FLY_API_TOKEN`; `MARQUEE_ANSWERS_TOKEN` and `repository` when it names
+  `answers`. One ring at most has `previews`, and the job doesn't run in a ring's own GitHub environment.
 - **Guide:** [Preview each pull request](/guides/preview-each-pull-request/).
 
 ## Update feeds
