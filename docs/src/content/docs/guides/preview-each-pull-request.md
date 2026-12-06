@@ -87,6 +87,12 @@ jobs:
 `environment` is the GitHub environment whose secrets the custody names. A pull request from a fork or from
 Dependabot gets no preview: it runs with no secrets.
 
+To preview only the pull requests that change some paths, keep `closed` out of the workflow that has `paths`, and
+take previews down from a second one on `closed` alone, with no `paths`. GitHub filters the `closed` event by `paths`
+too, so a pull request whose last push no longer changes those paths would keep its preview. Taking a preview down
+needs only `FLY_API_TOKEN`, so that workflow needs no `environment`, and with no preview to take down, it has nothing
+to do.
+
 ## What each push does
 
 `marquee preview 12 --yes` runs this plan, and `marquee preview 12` prints it without doing anything:

@@ -1,0 +1,19 @@
+name: Fixture preview down
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  preview:
+    name: The fixture's page, taken down from Fly
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: read
+    uses: ./.github/workflows/marquee-preview.yml
+    with:
+      marquee: node $GITHUB_WORKSPACE/src/cli.ts
+      install: pnpm install --frozen-lockfile --ignore-scripts
+      working-directory: examples/desktop
+    secrets: inherit
