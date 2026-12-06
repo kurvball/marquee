@@ -1,6 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Ring } from '../config/types.ts';
 import type { Context } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
@@ -9,6 +8,7 @@ import { configOf, type PreviewApp } from '../relay/answers.ts';
 import { VERSION } from '../version.ts';
 import { secretsOf } from './desktop.ts';
 import { type Apps, fly, flyOf, flyStep, UNKNOWN } from './fly.ts';
+import { serviceToml, shipped } from './site.ts';
 import { tailOf } from './units.ts';
 
 export const ANSWERS_TOKEN = 'MARQUEE_ANSWERS_TOKEN';
@@ -42,65 +42,32 @@ export function relayCurrent(ctx: Context, relay: Relay): boolean {
   );
 }
 
-const source = (): { path: string; name: string } => {
-  const ts = fileURLToPath(new URL('../relay/answers.ts', import.meta.url));
-  return existsSync(ts)
-    ? { path: ts, name: 'answers.mts' }
-    : { path: fileURLToPath(new URL('../relay/answers.js', import.meta.url)), name: 'answers.mjs' };
-};
-
 export const relayFolder = (relay: Relay): string => join('.marquee', 'answers', relay.app);
 
 function writeRelay(ctx: Context, relay: Relay): void {
   const folder = join(ctx.config.root, relayFolder(relay));
-  const { path, name } = source();
+  const { path, file } = shipped('answers');
   mkdirSync(folder, { recursive: true });
-  copyFileSync(path, join(folder, name));
+  copyFileSync(path, join(folder, file));
   writeFileSync(
     join(folder, 'Dockerfile'),
     [
       'FROM node:24-alpine',
       'WORKDIR /relay',
-      `COPY ${name} /relay/${name}`,
+      `COPY ${file} /relay/${file}`,
       'USER node',
       'ENV PORT=8080',
-      `CMD ["node", "/relay/${name}"]`,
+      `CMD ["node", "/relay/${file}"]`,
       '',
     ].join('\n'),
   );
   writeFileSync(
     join(folder, 'fly.toml'),
-    [
-      `app = '${relay.app}'`,
-      '',
-      '[build]',
-      "  dockerfile = 'Dockerfile'",
-      '',
-      '[env]',
-      `  MARQUEE_REPOSITORY = '${ctx.repository}'`,
-      `  MARQUEE_PREVIEWS = '${JSON.stringify(relay.previews)}'`,
-      `  MARQUEE_VERSION = '${VERSION}'`,
-      '',
-      '[http_service]',
-      '  internal_port = 8080',
-      '  force_https = true',
-      "  auto_stop_machines = 'stop'",
-      '  auto_start_machines = true',
-      '  min_machines_running = 0',
-      '',
-      '[[http_service.checks]]',
-      "  grace_period = '5s'",
-      "  interval = '30s'",
-      "  method = 'GET'",
-      "  path = '/version'",
-      "  timeout = '5s'",
-      '',
-      '[[vm]]',
-      "  memory = '256mb'",
-      "  cpu_kind = 'shared'",
-      '  cpus = 1',
-      '',
-    ].join('\n'),
+    serviceToml(relay.app, '/version', {
+      MARQUEE_REPOSITORY: ctx.repository ?? '',
+      MARQUEE_PREVIEWS: JSON.stringify(relay.previews),
+      MARQUEE_VERSION: VERSION,
+    }),
   );
 }
 

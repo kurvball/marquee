@@ -280,6 +280,11 @@ function crossProblems(config: Config): string[] {
       );
     if (named !== null && !custody.has(named))
       problems.push(`\`targets.${each.name}.custody\` names \`${named}\`, which \`custody\` doesn't hold.`);
+    const clashes = ['config', 'secrets'].filter((key) => each.options[key] !== undefined);
+    if (typeof each.options.folder === 'string' && clashes.length > 0)
+      problems.push(
+        `\`targets.${each.name}.folder\` serves a folder of plain files with Marquee's own server, which takes no ${clashes.map((key) => `\`${key}\``).join(' or ')}: drop ${clashes.length === 1 ? 'it' : 'them'}, or the folder.`,
+      );
   }
   for (const each of config.gates) {
     for (const name of each.rings ?? []) {

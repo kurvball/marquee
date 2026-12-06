@@ -44,6 +44,8 @@ function smoke(): void {
       'dist/cli.js',
       'dist/index.js',
       'dist/index.d.ts',
+      'dist/relay/answers.js',
+      'dist/relay/static.js',
       'schema/v1/config.schema.json',
       'LICENSE',
       'README.md',

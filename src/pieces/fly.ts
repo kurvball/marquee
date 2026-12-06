@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import type { Ring, Target } from '../config/types.ts';
 import { type Context, onRecord, runCommand, WITHHELD, withheld } from '../context.ts';
 import { isObject, parseJson } from '../json.ts';
@@ -7,6 +7,7 @@ import type { Refusal, Step } from '../plan.ts';
 import type { Deployment } from '../record/types.ts';
 import { fill } from '../shell.ts';
 import { secretsOf } from './desktop.ts';
+import { siteFolder, writeSite } from './site.ts';
 import { tailOf } from './units.ts';
 
 export const FLY_TOKEN = 'FLY_API_TOKEN';
@@ -18,6 +19,7 @@ export interface Fly {
   readonly org: string;
   readonly app: string;
   readonly config: string;
+  readonly folder: string | null;
   readonly custody: string | null;
   readonly secrets: readonly string[];
   readonly smoke: string | null;
@@ -40,6 +42,7 @@ export function flyOf(target: Target): Fly {
     org: String(options.org),
     app: String(options.app),
     config: text(options.config) ?? 'fly.toml',
+    folder: text(options.folder),
     custody: text(options.custody),
     secrets: Array.isArray(options.secrets) ? options.secrets.map(String) : [],
     smoke: text(options.smoke),
@@ -126,7 +129,8 @@ export function flyRefusals(
           gate: 'custody',
           says: `\`targets.${target.target}.secrets\` names ${kept.join(', ')}, which Marquee keeps from every command it runs: a preview can't have ${kept.length === 1 ? 'it' : 'them'}.`,
         });
-      if (!existsSync(join(ctx.config.root, target.config)))
+      if (target.folder !== null) refusals.push(...folderRefusals(ctx, target, target.folder));
+      else if (!existsSync(join(ctx.config.root, target.config)))
         refusals.push({
           gate: 'fly',
           says: `${target.config} isn't there, and Fly builds the \`${target.target}\` target's apps from it: write it, or name another with \`targets.${target.target}.config\`.`,
@@ -177,6 +181,32 @@ export function flyRefusals(
   return refusals;
 }
 
+const folderThere = (ctx: Context, folder: string): boolean => {
+  const path = join(ctx.config.root, folder);
+  return existsSync(path) && statSync(path).isDirectory();
+};
+
+function folderRefusals(ctx: Context, target: Fly, folder: string): Refusal[] {
+  if (!folderThere(ctx, folder)) return [];
+  const real = realpathSync(join(ctx.config.root, folder));
+  const into = join(realpathSync(ctx.config.root), '.marquee');
+  if (into === real || into.startsWith(`${real}${sep}`))
+    return [
+      {
+        gate: 'fly',
+        says: `\`targets.${target.target}.folder\` is ${folder}, which holds .marquee/, where Marquee writes the copy it deploys: name a folder inside it.`,
+      },
+    ];
+  if (!existsSync(join(real, 'index.html')))
+    return [
+      {
+        gate: 'fly',
+        says: `${folder} holds no index.html, the page each of the \`${target.target}\` target's previews opens on.`,
+      },
+    ];
+  return [];
+}
+
 export function flyStep(
   ctx: Context,
   does: string,
@@ -210,6 +240,14 @@ function secretsInput(ctx: Context, target: Fly): string {
 
 export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number, commit: string): Step[] {
   const { fly: target, app, address } = preview;
+  if (target.folder !== null && !folderThere(ctx, target.folder))
+    return [
+      {
+        piece: 'previews',
+        does: `Bring ${app} up as #${pull}'s preview of ${target.folder}`,
+        skip: `${target.folder} isn't there, so ${app} stays as it was: put the folder there first, such as Rehearse's static copy of its stage, which marquee-preview.yml's \`artifact\` input downloads`,
+      },
+    ];
   const there = apps.known && apps.names.has(app);
   const steps: Step[] = [
     flyStep(
@@ -232,31 +270,7 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
   const live = livePreviews(ctx, preview);
   if (live.length > 0)
     steps.push(inactiveStep(ctx, preview, live, pull, 'before the app changes', 'replaced'));
-  steps.push(
-    flyStep(ctx, `Deploy ${commit.slice(0, 12)} to ${app}, built by Fly from ${target.config}`, [
-      'deploy',
-      '--app',
-      app,
-      '--config',
-      target.config,
-      '--remote-only',
-      '--ha=false',
-      '--image-label',
-      `pr-${pull}-${commit.slice(0, 12)}`,
-      '--env',
-      `MARQUEE_PULL_REQUEST=${pull}`,
-      '--env',
-      `MARQUEE_COMMIT=${commit}`,
-      ...(target.answers === null
-        ? []
-        : [
-            '--env',
-            `MARQUEE_ANSWERS=${barOf(target.answers)}`,
-            '--build-arg',
-            `MARQUEE_ANSWERS=${barOf(target.answers)}`,
-          ]),
-    ]),
-  );
+  steps.push(deployStep(ctx, preview, pull, commit));
   if (target.smoke !== null) {
     const command = fill(target.smoke, { url: address });
     steps.push({
@@ -292,6 +306,47 @@ export function upSteps(ctx: Context, preview: Preview, apps: Apps, pull: number
     },
   });
   return steps;
+}
+
+function deployStep(ctx: Context, preview: Preview, pull: number, commit: string): Step {
+  const { fly: target, app } = preview;
+  const bar = target.answers === null ? null : barOf(target.answers);
+  const rest = [
+    '--remote-only',
+    '--ha=false',
+    '--image-label',
+    `pr-${pull}-${commit.slice(0, 12)}`,
+    '--env',
+    `MARQUEE_PULL_REQUEST=${pull}`,
+    '--env',
+    `MARQUEE_COMMIT=${commit}`,
+    ...(bar === null ? [] : ['--env', `MARQUEE_ANSWERS=${bar}`]),
+  ];
+  if (target.folder === null)
+    return flyStep(ctx, `Deploy ${commit.slice(0, 12)} to ${app}, built by Fly from ${target.config}`, [
+      'deploy',
+      '--app',
+      app,
+      '--config',
+      target.config,
+      ...rest,
+      ...(bar === null ? [] : ['--build-arg', `MARQUEE_ANSWERS=${bar}`]),
+    ]);
+  const folder = target.folder;
+  const into = siteFolder(app);
+  const step = flyStep(
+    ctx,
+    `Deploy ${folder} to ${app} as #${pull}'s preview, served by Marquee's static server${bar === null ? '' : ' with the answers bar'}`,
+    ['deploy', into, '--app', app, ...rest],
+    { note: `Marquee writes ${into}/ first: the folder, its Dockerfile, fly.toml and server.` },
+  );
+  return {
+    ...step,
+    act: () => {
+      writeSite(ctx.config.root, folder, app);
+      return step.act!();
+    },
+  };
 }
 
 function inactiveStep(

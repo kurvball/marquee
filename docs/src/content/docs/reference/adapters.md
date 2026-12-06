@@ -221,7 +221,9 @@ when the organization doesn't hold it, `fly secrets import --stage` of the custo
 gives the address. The Deployment of an earlier commit is marked inactive before the deploy, so a deploy or smoke
 that fails leaves none live. `marquee preview <n> --down` plans `fly apps destroy` and marks the Deployment inactive.
 With `answers`, it also keeps the answers relay, the app `answers` names, at Marquee's own version, and gives each
-preview `MARQUEE_ANSWERS`, the address of the bar its pages load.
+preview `MARQUEE_ANSWERS`, the address of the bar its pages load. With `folder` in place of `config`, it writes
+`.marquee/site/<app>/`, the folder with a Dockerfile, a `fly.toml` and Marquee's static server, and deploys that, so
+the preview serves the folder's files with the answers bar in each page.
 
 - **State:** live once `FLY_API_TOKEN` is set. Without it, Marquee plans the app as new, and `--yes` refuses with the
   gate `fly` before anything runs. With it, the plan asks Fly which apps the organization holds, and a token Fly turns
