@@ -174,10 +174,72 @@ answer says who gave it, as `{ "kind": "teammate", "name": "Sam Rivera" }`, and 
 Names are what each person typed: the relay checks none. The table escapes links, headings and mentions, so what
 someone types stays text.
 
+## Serve Rehearse's stage beside the preview
+
+[Rehearse](https://rehearse.kurvball.ca/)'s Action writes a static copy of its stage, what each scenario observed on
+the pull request and on its base, and uploads it as the artifact `rehearse-stage`. A `fly` target with `folder`
+serves a folder like it at an address of its own, each pull request's, with the answers bar in its pages.
+
+1. Add a target that names the folder, beside the app's, in the same ring:
+
+   ```yaml title="marquee.yaml"
+   targets:
+     previews: { adapter: fly, org: acme, app: 'acme-pr-{number}', answers: acme-answers }
+     stage: { adapter: fly, org: acme, app: 'acme-stage-{number}', folder: stage, answers: acme-answers }
+   rings:
+     staging: { previews: [previews, stage] }
+   ```
+
+2. Run Rehearse first in the workflow, with `preview-url` at the stage's address, and download its artifact into the
+   folder:
+
+   ```yaml title=".github/workflows/preview.yml"
+   jobs:
+     rehearse:
+       if: github.event.action != 'closed'
+       runs-on: ubuntu-latest
+       permissions: { contents: read, pull-requests: write }
+       steps:
+         - uses: actions/checkout@<sha> # v7
+           with: { fetch-depth: 0 }
+         - uses: pnpm/action-setup@<sha> # v6
+         - uses: actions/setup-node@<sha> # v7
+           with: { node-version: 24, cache: pnpm }
+         - run: pnpm install --frozen-lockfile
+         - uses: kurvball/rehearse@<sha> # v1
+           with:
+             preview-url: https://acme-stage-{number}.fly.dev/
+     preview:
+       needs: rehearse
+       if: ${{ !cancelled() }}
+       permissions: { contents: read, deployments: write, pull-requests: read }
+       uses: kurvball/marquee/.github/workflows/marquee-preview.yml@<sha> # v1.1.0
+       with:
+         environment: previews
+         artifact: rehearse-stage
+         artifact-path: stage
+       secrets: inherit
+   ```
+
+   `!cancelled()` lets the preview job run when the pull request closes, which Rehearse skips, so the stage goes down
+   with the app.
+
+For each push, `marquee preview` copies the folder into `.marquee/site/acme-stage-12/`, with a Dockerfile, a `fly.toml`
+and Marquee's static server, and deploys that to `acme-stage-12`, which it makes and takes down as it does the app's.
+The server serves the folder's files as they are, sends `/data` to `/data/`, answers nothing outside the folder, and
+puts the answers bar's script at the end of each HTML page. It copies no symbolic link. A folder target takes no
+`config` and no `secrets`: what it serves is public.
+
+When Rehearse wrote no copy, the artifact isn't there to download, and the preview job fails before Marquee runs. When
+the folder isn't there, or holds no `index.html`, `marquee preview` refuses: the earlier stage stays up, with its
+Deployment, until a push brings a copy.
+
 ## What it leaves behind
 
 - **One machine per preview,** from `--ha=false`, at the size `fly.toml` gives. Set `auto_stop_machines` in
   `fly.toml` so a preview nobody opens costs nothing.
 - **The answers relay,** one machine that stops when no one answers. It stays up when a preview goes down.
+- **`.marquee/site/` and `.marquee/answers/`** in the checkout, the folders Marquee deploys. Keep `.marquee/` out of
+  git.
 - **One GitHub environment per pull request,** `staging/acme-pr-12`, which GitHub keeps in the repository's settings
   after the Deployment is inactive. Delete old ones there when the list grows.

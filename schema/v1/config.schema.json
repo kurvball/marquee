@@ -820,6 +820,11 @@
               "default": "fly.toml",
               "minLength": 1
             },
+            "folder": {
+              "type": "string",
+              "description": "A folder of plain files, relative to `marquee.yaml`, that each preview serves in place of an app, such as Rehearse's static copy of its stage. Marquee serves it with a small server of its own, built on Fly, and puts the answers bar in each page. A target with a `folder` takes no `config` and no `secrets`.",
+              "minLength": 1
+            },
             "custody": {
               "type": "string",
               "description": "The custody, from `custody`, that holds the secrets each preview app is given.",
