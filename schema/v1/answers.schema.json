@@ -3,7 +3,7 @@
   "$id": "https://marquee.kurvball.ca/schema/v1/answers.schema.json",
   "title": "Answers from a preview",
   "description": "What people said on a pull request's preview, as the answers relay keeps it: the `json` code block of the one comment on the pull request, written with the relay's token, whose body starts with `<!-- marquee-answers -->`. The relay updates that comment in place with each answer.",
-  "x-added-in": "unreleased",
+  "x-added-in": "1.1.0",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "pull", "answers"],

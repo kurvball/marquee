@@ -2,6 +2,19 @@
 
 Every version of Marquee, newest first. Each section is written by the release from its changesets.
 
+## 1.1.0
+
+_Released 2026-12-06._
+
+### Minor Changes
+
+- `marquee preview <n>` gives each pull request its own preview on Fly, at `https://<app>.fly.dev/`, until it merges or closes. A `fly` target names the organization, each pull request's app (`acme-pr-{number}`), the `fly.toml` Fly builds from, and the secrets the app gets from a custody; the ring that previews names the target in `previews`. Each preview is recorded as a Deployment in `<ring>/<app>`, task `marquee:preview`, with its address, and `--down` destroys the app and marks the Deployment inactive. `marquee-preview.yml` runs both on a pull request's pushes and when it closes, with `FLY_API_TOKEN`, an org token; without that token Marquee plans the preview and `--yes` refuses. The plan's JSON adds `pull`, `commit` and `previews` to its facts, and the record's Deployments may carry the `url` their status gave.
+
+- A preview can take answers: with `answers` on its `fly` target, each preview gets `MARQUEE_ANSWERS`, the address of a small script that shows a "Does it work?" button, and someone without the app says It works or It doesn't, with their name and a note. `marquee preview` keeps a relay app on Fly beside the previews, at Marquee's own version, which writes every answer into one comment of its own on the pull request, marked `<!-- marquee-answers -->`: a table for people, and a `json` block whose shape `schema/v1/answers.schema.json` documents for programs, each speaker as `{ "kind": "teammate", "name": … }`. The relay takes answers only from the previews' own pages and only while the pull request is open, at most 50 on a pull request, and escapes what people type so it stays text. It needs `MARQUEE_ANSWERS_TOKEN`, a fine-grained token with Pull requests: write and Deployments: read, which Marquee now withholds from the project's own commands; without it, `--yes` refuses.
+
+- A `fly` target can serve a folder of plain files in place of an app, such as Rehearse's static copy of its stage: with `folder` in place of `config`, `marquee preview` copies the folder into `.marquee/site/<app>/` with a Dockerfile, a `fly.toml` and a small static server that ships in Marquee's package, and deploys it at each pull request's own address, with the answers bar in each page. It skips a folder that isn't there, so the app's preview still comes up when Rehearse wrote no copy, refuses one that holds no `index.html` or holds `.marquee/`, and copies no symbolic link or dotfile; a folder target takes no `config` and no `secrets`. `marquee-preview.yml` takes `artifact` and `artifact-path`, to download an artifact of the run, such as `rehearse-stage`, into the folder first.
+- Windows desktop builds run on hosted Windows runners, unsigned when there is no Authenticode certificate: `marquee-desktop.yml`'s build job now runs every step in bash, so `build`, `sign` and Marquee's own commands are the same on Windows as elsewhere. On every target, right after the build and before anything signs it, Marquee refuses a built file whose name GitHub would change as a Release asset, such as electron-builder's default `Fixture Setup 1.0.0.exe`, since the feed would then name a file the Release doesn't hold. A feed now holds, beside each file `latest.yml` names, the files whose names extend it, such as its `.blockmap` and a signature, so electron-updater can download only the blocks that changed. The desktop guide has a Windows section, and the fixture app builds `windows-x64` with NSIS on `windows-2025`, its feed read by electron-updater's own NSIS updater.
+
 ## 1.0.2
 
 _Released 2026-12-04._

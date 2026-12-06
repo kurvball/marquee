@@ -796,7 +796,7 @@
         {
           "type": "object",
           "description": "Fly.io apps, one per pull request: the preview of a change at its own address, made by `marquee preview` for the ring that names the target in `previews`, and taken down when the pull request closes.",
-          "x-added-in": "unreleased",
+          "x-added-in": "1.1.0",
           "additionalProperties": false,
           "required": ["adapter", "org", "app"],
           "properties": {
@@ -933,7 +933,7 @@
         },
         "previews": {
           "description": "The `fly` targets, from `targets`, that preview each pull request on this ring, as one name or a list. One ring at most has previews, usually the one before production.",
-          "x-added-in": "unreleased",
+          "x-added-in": "1.1.0",
           "anyOf": [
             { "type": "string", "minLength": 1 },
             {

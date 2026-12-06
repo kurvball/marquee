@@ -150,17 +150,17 @@
         "pull": {
           "type": "integer",
           "description": "For preview: the pull request.",
-          "x-added-in": "unreleased"
+          "x-added-in": "1.1.0"
         },
         "commit": {
           "type": "string",
           "description": "For preview: the commit it deploys, this checkout's HEAD.",
-          "x-added-in": "unreleased"
+          "x-added-in": "1.1.0"
         },
         "previews": {
           "type": "array",
           "description": "For preview: each of the pull request's previews.",
-          "x-added-in": "unreleased",
+          "x-added-in": "1.1.0",
           "items": {
             "type": "object",
             "description": "One preview, from one `fly` target.",
