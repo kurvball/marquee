@@ -4,7 +4,7 @@ dir="$1"
 rm -rf "$dir" "$dir.git"
 cp -r examples/desktop "$dir"
 cd "$dir"
-sed -i 's/targets: \[linux-x64, linux-arm64, macos-arm64\]/targets: [linux-x64, linux-arm64]/' marquee.yaml
+sed -i 's/targets: \[linux-x64, linux-arm64, macos-arm64, windows-x64\]/targets: [linux-x64, linux-arm64, windows-x64]/' marquee.yaml
 sed -i 's/{ adapter: github-environment, environment: release }/{ adapter: env }/' marquee.yaml
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.com GIT_AUTHOR_DATE=2026-12-03T12:00:00Z
 export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.com GIT_COMMITTER_DATE=2026-12-03T12:00:00Z

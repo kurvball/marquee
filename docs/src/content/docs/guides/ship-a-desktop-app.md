@@ -87,6 +87,39 @@ jobs that get its secrets, and keeps its files, stamped with the commit they wer
 together and runs `marquee release --yes`, which refuses files built at another commit, writes `manifest.json` and
 `SHA256SUMS`, tags, and creates the Release as a draft until its last ring publishes it.
 
+## Windows, without a certificate
+
+A Windows target builds an NSIS installer on a Windows runner:
+
+```yaml title=".github/workflows/release.yml"
+targets: >-
+  [{ "target": "linux-x64", "runs-on": "ubuntu-24.04" },
+   { "target": "windows-x64", "runs-on": "windows-2025" }]
+```
+
+The build job runs every step in bash, from Git for Windows, as on the other runners, so `build` and `sign` are the
+same commands everywhere.
+
+Without an Authenticode certificate the installer is unsigned. Windows SmartScreen warns the first people who run it,
+and electron-updater checks no publisher when it updates. The `sha512` in `latest.yml` guards each download against
+damage; to guard it against a feed someone changed, `sign` can sign each installer with a key of the app's own, as
+Marquee's fixture app does, and the app checks that signature before it installs.
+
+electron-builder names the installer `${productName} Setup ${version}.exe` by default. GitHub renames a Release asset
+with a space in its name, so `latest.yml` would name a file the Release doesn't hold: Marquee refuses such a name when
+it keeps the build's files. Name the installer without spaces:
+
+```json title="package.json"
+{
+  "build": {
+    "win": { "target": ["nsis"] },
+    "nsis": { "artifactName": "${productName}-Setup-${version}.${ext}" }
+  }
+}
+```
+
+One Windows target per unit: `windows-x64` and `windows-arm64` would both write `latest.yml`.
+
 ## Promote
 
 ```console title="Terminal"

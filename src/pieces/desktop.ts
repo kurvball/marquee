@@ -95,6 +95,16 @@ function filesOf(folder: string): string[] {
   });
 }
 
+const ASSET = /^[A-Za-z0-9._+-]+$/;
+
+function keepable(files: readonly string[], folder: string): void {
+  const renamed = files.map((file) => file.slice(folder.length + 1)).filter((name) => !ASSET.test(name));
+  if (renamed.length > 0)
+    throw new Error(
+      `GitHub renames a Release asset named ${renamed.map((name) => JSON.stringify(name)).join(', ')}, so the feed would name a file the Release doesn't hold: name each file with letters, digits, dots, dashes, underscores and plus signs only, as electron-builder's nsis.artifactName \`\${productName}-Setup-\${version}.\${ext}\` does.`,
+    );
+}
+
 function signStep(
   ctx: Context,
   unit: DesktopUnit,
@@ -184,6 +194,7 @@ export function desktopSteps(ctx: Context, unit: DesktopUnit, work: Work): Step[
           const source = fromParts ? parts : out;
           const files = filesOf(source);
           if (files.length === 0) throw new Error(`${source} holds no files for ${identity} on ${target}.`);
+          keepable(files, source);
           mkdirSync(work.out, { recursive: true });
           const kept = files.map((file) => {
             const named = join(work.out, `${prefix}${file.slice(source.length + 1)}`);
@@ -227,6 +238,7 @@ export function buildPlan(ctx: Context, unit: DesktopUnit, identity: string, tar
       mkdirSync(parts, { recursive: true });
       const files = filesOf(out);
       if (files.length === 0) throw new Error(`${fill(unit.out, values)} holds no files after the build.`);
+      keepable(files, out);
       for (const file of files) copyFileSync(file, join(parts, file.slice(out.length + 1)));
       writeFileSync(
         `${parts}.json`,

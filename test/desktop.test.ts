@@ -27,6 +27,9 @@ describe('desktop channels on the fixture app', () => {
         'app-prod-linux-x64-latest-linux.yml',
         'app-prod-linux-arm64-latest-linux-arm64.yml',
         'app-prod-macos-arm64-latest-mac.yml',
+        'app-prod-windows-x64-Fixture-Setup-1.0.0.exe',
+        'app-prod-windows-x64-Fixture-Setup-1.0.0.exe.sig',
+        'app-prod-windows-x64-latest.yml',
         'manifest.json',
         'SHA256SUMS',
       ]),
@@ -54,7 +57,7 @@ describe('desktop channels on the fixture app', () => {
 
   it('seals parts every runner signed, in a job outside the custody environment', () => {
     const app = fixture();
-    for (const target of ['linux-x64', 'linux-arm64', 'macos-arm64'])
+    for (const target of ['linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64'])
       expect(
         run(app, ['build', 'app', '--identity', 'prod', '--target', target, '--yes'], {
           GITHUB_ACTIONS: 'true',
@@ -207,6 +210,23 @@ describe('desktop channels on the fixture app', () => {
     ]);
     const back = cli(app.dir, ['rollback', 'stable', '--record', 'file:record.json'], OWNER);
     expect(back.out).toContain('It goes back to v1.1.0, which ran there before.');
+  });
+
+  it('refuses a built file whose name GitHub would change as a Release asset', () => {
+    const app = fixture();
+    app.write(
+      'marquee.yaml',
+      readFileSync(join(app.dir, 'marquee.yaml'), 'utf8').replace(
+        'build: node scripts/build.mjs {identity} {target}',
+        'build: \'node scripts/build.mjs {identity} {target} && cp out/{identity}/{target}/latest.yml "out/{identity}/{target}/Fixture Setup 1.0.0.exe"\'',
+      ),
+    );
+    app.commit('Name the installer as electron-builder does by default');
+    const built = run(app, ['build', 'app', '--identity', 'prod', '--target', 'windows-x64', '--yes']);
+    expect(built).toMatchObject({ code: 1, outcome: 'failed' });
+    expect(built.error).toContain(
+      'GitHub renames a Release asset named "Fixture Setup 1.0.0.exe", "Fixture Setup 1.0.0.exe.sig", so the feed would name a file the Release doesn\'t hold',
+    );
   });
 
   it('refuses two targets that would share a channel file, and a feed file naming an installer that is not there', () => {

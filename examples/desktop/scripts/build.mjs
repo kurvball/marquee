@@ -1,14 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 
 const [identity, target] = process.argv.slice(2);
 const [os, arch] = target.split('-');
 if (process.env.FIXTURE_BUILD === 'electron-builder') {
   execFileSync(
-    'npx',
+    process.execPath,
     [
-      '--no-install',
-      'electron-builder',
-      `--${os === 'macos' ? 'mac' : os}`,
+      createRequire(import.meta.url).resolve('electron-builder/cli.js'),
+      `--${{ macos: 'mac', windows: 'win' }[os] ?? os}`,
       `--${arch}`,
       '--publish',
       'never',

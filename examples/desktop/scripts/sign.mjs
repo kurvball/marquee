@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const [out] = process.argv.slice(2);
 const key = createPrivateKey(process.env.FIXTURE_SIGNING_KEY ?? '');
-for (const name of readdirSync(out).filter((each) => /\.(AppImage|zip|deb)$/.test(each))) {
+for (const name of readdirSync(out).filter((each) => /\.(AppImage|zip|deb|exe)$/.test(each))) {
   const signature = sign(null, readFileSync(join(out, name)), key);
   writeFileSync(join(out, `${name}.sig`), `${signature.toString('base64')}\n`);
 }
