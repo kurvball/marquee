@@ -1,0 +1,28 @@
+name: Fixture preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - examples/desktop/**
+      - src/pieces/fly.ts
+      - src/pieces/site.ts
+      - src/relay/**
+      - src/commands/preview.ts
+      - .github/workflows/fixture-preview.yml
+      - .github/workflows/marquee-preview.yml
+
+jobs:
+  preview:
+    name: The fixture's page, previewed on Fly
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: read
+    uses: ./.github/workflows/marquee-preview.yml
+    with:
+      environment: previews
+      marquee: node $GITHUB_WORKSPACE/src/cli.ts
+      install: pnpm install --frozen-lockfile --ignore-scripts
+      working-directory: examples/desktop
+    secrets: inherit

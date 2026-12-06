@@ -24,8 +24,8 @@ names, so the version that runs is the one your lockfile pins.
 
 A caller is a job with `uses:`. Pin it to a commit of Marquee, with its version in a comment, as each caller below
 does with `@<sha> # v0.9.1`. Give the job the permissions the workflow lists: a called workflow's jobs never get more
-than the calling job grants. Marquee's own callers, `gates.yml`, `release.yml`, `docs.yml`, `hotfix.yml` and
-`fixture.yml` in its `.github/workflows/`, call these same workflows by path.
+than the calling job grants. Marquee's own callers, `gates.yml`, `release.yml`, `docs.yml`, `hotfix.yml`,
+`fixture.yml` and `fixture-preview.yml` in its `.github/workflows/`, call these same workflows by path.
 
 ### Inputs every workflow takes
 
