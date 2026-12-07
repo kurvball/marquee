@@ -47,7 +47,7 @@ const run = (dir: string, yes: boolean, env: Record<string, string> = {}, runner
     ...(JSON.parse(said.out) as {
       outcome: string;
       refusals: { gate: string; says: string }[];
-      steps: { does: string; note?: string }[];
+      steps: { does: string; note?: string; result?: string }[];
     }),
   };
 };
@@ -103,6 +103,11 @@ describe('a release that stopped halfway', () => {
 });
 
 describe('npm', () => {
+  const NOTICES = [
+    'npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access',
+    'npm notice publish Provenance statement published to transparency log: https://search.sigstore.dev/?logIndex=1',
+    '',
+  ].join('\n');
   const TRUSTED = { NPM_PUBLISH: 'true', ACTIONS_ID_TOKEN_REQUEST_URL: 'https://token.actions.example/' };
   const npm =
     (calls: string[], published: boolean, version = '11.21.3'): Runner =>
@@ -112,18 +117,22 @@ describe('npm', () => {
       if (args[0] === 'view' || args[0] === 'publish')
         calls.push(args.join(' ').replace(/\/[^ ]*\/(acme-lib-[^ ]*\.tgz)/, '<work>/$1'));
       if (args[0] === 'view') return { status: 0, stdout: published ? '1.1.0\n' : '', stderr: '' };
-      if (args[0] === 'publish') return { status: 0, stdout: '', stderr: '' };
+      if (args[0] === 'publish') return { status: 0, stdout: '+ @acme/lib@1.1.0\n', stderr: NOTICES };
       return spawnRunner(program, args, options);
     };
 
   it('publishes the tarball the release built, under latest on main', () => {
     const { lib } = library();
     const calls: string[] = [];
-    expect(run(lib.dir, true, TRUSTED, npm(calls, false))).toMatchObject({ outcome: 'done' });
+    const done = run(lib.dir, true, TRUSTED, npm(calls, false));
+    expect(done).toMatchObject({ outcome: 'done' });
     expect(calls).toEqual([
       'view @acme/lib@1.1.0 version',
       'publish <work>/acme-lib-1.1.0.tgz --tag latest --access public',
     ]);
+    expect(done.steps.find((step) => step.does.startsWith('Publish'))?.result).toBe(
+      `${NOTICES}+ @acme/lib@1.1.0`,
+    );
   });
 
   it('downloads that tarball from the Release, checked against SHA256SUMS, when only npm is left', () => {
@@ -173,6 +182,16 @@ describe('npm', () => {
         says: "npm's trusted publishing needs npm 11.5.1 or later, and this job has 10.9.2: install a newer one before the release.",
       },
     ]);
+    const selfHosted = { RUNNER_ENVIRONMENT: 'self-hosted' };
+    expect(run(lib.dir, false, { ...TRUSTED, ...selfHosted }, npm([], false)).refusals).toEqual([
+      {
+        gate: 'npm',
+        says: "NPM_PUBLISH is on, and npm's trusted publishing works only on GitHub-hosted runners, but this job runs on a self-hosted one: run it on a hosted runner, or publish with a token in NODE_AUTH_TOKEN.",
+      },
+    ]);
+    expect(notes({ ...TRUSTED, ...selfHosted, NODE_AUTH_TOKEN: 'a token' })).toContain(
+      'With the token in NODE_AUTH_TOKEN.',
+    );
   });
 });
 

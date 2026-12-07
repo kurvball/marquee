@@ -21,7 +21,10 @@ custody:
 | `secret-manager`     | Google Secret Manager, through the job's own identity. Plan mode in this version.  |
 | `env`                | The environment variables of whatever runs Marquee, with nothing checked: a proof. |
 
-Limit the environment to `v*` tags with a deployment policy, so only a tagged release reaches the keys.
+Limit the environment to `v*` tags with a deployment policy, so only a tagged release reaches the keys, and build
+every target on GitHub's hosted runners, which are thrown away after each job: a self-hosted runner keeps what a
+signing job leaves on its disk. [Run the jobs on your own runners](/guides/run-on-your-own-runners/) says which jobs a
+runner of your own can take.
 
 ## Say what each OS needs
 

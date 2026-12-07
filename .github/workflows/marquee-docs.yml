@@ -11,11 +11,15 @@ on:
         description: The Node version to run it on.
         type: string
         default: '24'
+      runs-on:
+        description: 'The runner its jobs run on: a label, or a JSON list of labels or a runner group, such as ["self-hosted", "linux"].'
+        type: string
+        default: ubuntu-latest
 
 jobs:
   build:
     name: Put the site together from Release assets
-    runs-on: ubuntu-latest
+    runs-on: ${{ (startsWith(inputs.runs-on, '[') || startsWith(inputs.runs-on, '{')) && fromJSON(inputs.runs-on) || inputs.runs-on || 'ubuntu-latest' }}
     permissions:
       contents: read
       pages: write
@@ -42,7 +46,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ (startsWith(inputs.runs-on, '[') || startsWith(inputs.runs-on, '{')) && fromJSON(inputs.runs-on) || inputs.runs-on || 'ubuntu-latest' }}
     permissions:
       pages: write
       id-token: write
