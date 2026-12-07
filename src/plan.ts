@@ -113,7 +113,7 @@ export function textOf(carried: Carried): string {
       if (step.run !== undefined) lines.push(`${indent}${step.run}`);
       if (step.call !== undefined) lines.push(`${indent}${step.call}`);
       if (step.note !== undefined) lines.push(`${indent}${step.note}`);
-      if (step.result !== undefined) lines.push(`${indent}${step.result}`);
+      if (step.result !== undefined) lines.push(...step.result.split('\n').map((line) => `${indent}${line}`));
     }
   }
   if (carried.refusals.length > 0) {

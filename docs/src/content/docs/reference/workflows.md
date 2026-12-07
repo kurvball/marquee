@@ -30,13 +30,34 @@ workflows by path.
 
 ### Inputs every workflow takes
 
-| Input          | Type   | Default             | What it does                                                                                                                                                                                                          |
-| -------------- | ------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `marquee`      | string | `pnpm exec marquee` | The command that runs Marquee in your checkout. The default needs `@kurvball/marquee` among your dev dependencies. Marquee's own callers pass `node src/cli.ts`, so each of its releases runs the source it releases. |
-| `node-version` | string | `'24'`              | The Node version it runs on.                                                                                                                                                                                          |
+| Input          | Type   | Default             | What it does                                                                                                                                                                                                                                |
+| -------------- | ------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `marquee`      | string | `pnpm exec marquee` | The command that runs Marquee in your checkout. The default needs `@kurvball/marquee` among your dev dependencies. Marquee's own callers pass `node src/cli.ts`, so each of its releases runs the source it releases.                       |
+| `node-version` | string | `'24'`              | The Node version it runs on.                                                                                                                                                                                                                |
+| `runs-on`      | string | `ubuntu-latest`     | The runner its jobs run on: a label, or a JSON list of labels or a runner group, such as `'["self-hosted", "linux"]'`. Every workflow but `marquee-desktop.yml` takes it, which builds each target on the runner its `targets` input names. |
 
 The checks, release, docs and hotfix workflows install with `pnpm install --frozen-lockfile`. The others take that
 command as their `install` input.
+
+### Where the jobs run
+
+`runs-on` is new in 1.2.0. A value that starts with `[` or `{` is read as JSON, so it can name several labels or a
+runner group, and anything else as one label. Without it, or with an empty one, the jobs run on `ubuntu-latest`, as
+they always have. Run the checks, the report, the previews, the docs and a release that doesn't publish through npm's trusted
+publishing on a self-hosted Linux runner of a private repository. Keep on GitHub's hosted runners, which are thrown
+away after each job, every `marquee-desktop.yml` target, which builds and signs with the custody's secrets, and a
+release with `npm-auth: trusted`: npm's trusted publishing and provenance work only there, and `marquee release` and
+`marquee promote` refuse trusted publishing on a self-hosted runner before anything is done.
+[Run the jobs on your own runners](/guides/run-on-your-own-runners/) says why, and what the runner needs.
+
+```yaml title=".github/workflows/gates.yml"
+jobs:
+  gates:
+    permissions: { contents: read }
+    uses: kurvball/marquee/.github/workflows/marquee-checks.yml@<sha> # v1.2.0
+    with:
+      runs-on: '["self-hosted", "linux"]'
+```
 
 ## Checks: `marquee-checks.yml`
 
@@ -49,7 +70,7 @@ and every commit. On a push, the base is the branch pushed, and `names` reads th
 Call it on every pull request, and on every push to `main` and to each release line. Listen for `edited` too, so a
 new title or body is checked again.
 
-- **Inputs:** only the two [every workflow takes](#inputs-every-workflow-takes).
+- **Inputs:** only the three [every workflow takes](#inputs-every-workflow-takes).
 - **Secrets:** none. **Outputs:** none.
 - **Permissions:** `contents: read`.
 
@@ -155,7 +176,7 @@ job deploys it in the `github-pages` environment, in the concurrency group `page
 
 Call it after the release workflow published a release from `main`, and by hand to deploy again.
 
-- **Inputs:** only the two [every workflow takes](#inputs-every-workflow-takes).
+- **Inputs:** only the three [every workflow takes](#inputs-every-workflow-takes).
 - **Secrets:** none. **Outputs:** none.
 - **Permissions:** `contents: read`, `pages: write`, `id-token: write`.
 

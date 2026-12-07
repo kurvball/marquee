@@ -140,6 +140,14 @@ describe('a plan', () => {
     });
   });
 
+  it('indents each line of a step that says more than one', () => {
+    const carried = carryOut(
+      { ...plan(), steps: [{ piece: 'npm', does: 'Publish', act: () => 'npm notice one\n+ @a/b@1.0.0' }] },
+      true,
+    );
+    expect(textOf(carried)).toContain(' 1. Publish  (done)\n    npm notice one\n    + @a/b@1.0.0\n');
+  });
+
   it('does nothing when a gate refuses, even with --yes', () => {
     done.length = 0;
     const carried = carryOut(plan([{ gate: 'approval', says: '@x is not an approver.' }]), true);

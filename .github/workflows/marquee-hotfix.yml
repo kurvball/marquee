@@ -11,6 +11,10 @@ on:
         description: The Node version to run it on.
         type: string
         default: '24'
+      runs-on:
+        description: 'The runner its jobs run on: a label, or a JSON list of labels or a runner group, such as ["self-hosted", "linux"].'
+        type: string
+        default: ubuntu-latest
       label:
         description: The label that sends a merged pull request into main on to the release line.
         type: string
@@ -29,7 +33,7 @@ jobs:
       ((github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, inputs.label)) ||
       (github.event.action == 'labeled' && github.event.label.name == inputs.label))) ||
       github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (startsWith(inputs.runs-on, '[') || startsWith(inputs.runs-on, '{')) && fromJSON(inputs.runs-on) || inputs.runs-on || 'ubuntu-latest' }}
     permissions:
       contents: write
       pull-requests: write

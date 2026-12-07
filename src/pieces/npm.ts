@@ -47,6 +47,14 @@ export function npmAuthOf(ctx: Context): { says: string } | { refusal: Refusal }
       },
     };
   }
+  if (ctx.env.RUNNER_ENVIRONMENT === 'self-hosted') {
+    return {
+      refusal: {
+        gate: 'npm',
+        says: "NPM_PUBLISH is on, and npm's trusted publishing works only on GitHub-hosted runners, but this job runs on a self-hosted one: run it on a hosted runner, or publish with a token in NODE_AUTH_TOKEN.",
+      },
+    };
+  }
   const said = ctx.run('npm', ['--version']).stdout.trim();
   const version = parseVersion(said);
   const recent = version !== null && compareVersions(version, parseVersion(TRUSTED_NPM)!) >= 0;
@@ -106,8 +114,9 @@ export function publishSteps(ctx: Context, publishing: Publishing): Step[] {
       ...(publishing.says === null ? {} : { note: publishing.says }),
       act: () => {
         const ran = ctx.run('npm', argv, { cwd: ctx.config.root });
-        if (ran.status !== 0) throw new Error(`npm publish failed: ${`${ran.stderr}${ran.stdout}`.trim()}`);
-        return undefined;
+        const said = `${ran.stderr}${ran.stdout}`.trim();
+        if (ran.status !== 0) throw new Error(`npm publish failed: ${said}`);
+        return said === '' ? undefined : said;
       },
     },
   ];
